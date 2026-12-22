@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const Poker = require('./poker.js');
+const gift = require('./gift.js').create(); // 交換禮物（獨立的一頁，不走房間）
 
 const PORT = Number(process.env.PORT) || 3000;
 const envList = (k, d) => (process.env[k] ? process.env[k].split(',').map(Number) : d);
@@ -27,6 +28,7 @@ const DROP_GAME_MS = Number(process.env.DROP_GAME_MS) || 90000;   // 對局中�
 const DROP_SPEC_MS = Number(process.env.DROP_SPEC_MS) || 30000;   // 觀戰者離線多久就移出
 const rooms = new Map();
 const PAGE = fs.readFileSync(path.join(__dirname, 'page.html'), 'utf8'); // 前端頁面
+const GIFT_PAGE = fs.readFileSync(path.join(__dirname, 'gift.html'), 'utf8');
 
 // ---------- 小工具 ----------
 // 4 個不重複數字，第一位不能是 0
@@ -626,6 +628,11 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(PAGE);
   }
+  if (req.method === 'GET' && (url.pathname === '/gift' || url.pathname === '/gift/')) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(GIFT_PAGE);
+  }
+  if (req.method === 'GET' && url.pathname === '/gift/events') return gift.connect(req, res, url.searchParams.get('cid'));
 
   if (req.method === 'GET' && url.pathname === '/events') {
     const room = rooms.get(url.searchParams.get('room'));
@@ -657,6 +664,7 @@ http.createServer(async (req, res) => {
     const key = url.pathname.slice(5);
     try {
       const body = await readJSON(req);
+      if (key === 'gift') return send(res, 200, gift.handle(body));
       if (Object.hasOwn(api, key)) return send(res, 200, api[key](body));
       if (!Object.hasOwn(memberApi, key)) return send(res, 404, { error: 'not found' });
       const room = rooms.get(body.room);

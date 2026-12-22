@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101215" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="交換禮物">
+<meta property="og:description" content="點進來選你是誰，到齊就開始抽">
+<title>交換禮物</title>
+<style>
+/* 版面：手機單欄。上方標題列 → 拉霸機 → 名單（可捲動）→ 底部固定的「換我抽」 */
+:root{
+  --bg:#eef0f2; --surface:#ffffff; --sunk:#e5e8ec; --ink:#15181c; --mute:#69707a; --faint:#8d949d; --line:#d7dbe0;
+  --pine:#1f4d3f; --pine-d:#163a2f; --ribbon:#b8322a; --ribbon-d:#8e231d; --gold:#d3b26e; --paper:#fbf9f3; --on:#1d7a4e; --warn:#b42318;
+  --mine:#e4eee9; --scrim:rgba(16,18,21,.38);
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101215; --surface:#181b1f; --sunk:#0c0e10; --ink:#e6e8eb; --mute:#8b929b; --faint:#6d747d; --line:#2a2f36;
+  --on:#55c28d; --warn:#f07462; --mine:#1a2c26; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+.hide{display:none!important}
+.app{height:100%;max-width:460px;margin:0 auto;display:flex;flex-direction:column;position:relative;overflow:hidden}
+@media (min-width:520px){.app{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:max(8px,env(safe-area-inset-top)) 16px 4px;flex:none}
+.bar a,.textbtn{border:0;background:none;padding:8px 0;font-size:14px;color:var(--mute);text-decoration:none}
+.bar .right{display:flex;gap:18px}
+.scroll{flex:1;min-height:0;overflow:auto;padding:0 16px 20px;-webkit-overflow-scrolling:touch}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:2px 0 14px}
+h1{font-size:26px;line-height:1.25;margin:0;font-weight:700}
+.head .n{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.btn{height:50px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-weight:600;white-space:nowrap}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.draw{background:var(--ribbon);border-color:var(--ribbon);color:#fff;height:58px;font-size:20px;width:100%;letter-spacing:.04em}
+.btn.draw:active:not(:disabled){background:var(--ribbon-d)}
+.btn:disabled{opacity:1;background:var(--sunk);border-color:var(--line);color:var(--mute)}
+.err{font-size:14px;color:var(--warn);text-align:center;margin:0 0 8px}
+.dock{flex:none;background:var(--surface);border-top:1px solid var(--line);padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+.lost{flex:none;background:var(--ink);color:var(--bg);text-align:center;font-size:13px;padding:6px 16px}
+
+/* ---------- 選你是誰 ---------- */
+.lead{margin:0 0 14px;color:var(--mute)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick button{min-height:50px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);text-align:left;font-weight:600;line-height:1.3}
+.pick button small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.pick button:disabled{background:none;color:var(--faint)}
+.pick button[aria-pressed="true"]{border-color:var(--ribbon);box-shadow:inset 0 0 0 1px var(--ribbon)}
+.linkbtn{display:block;margin:18px auto 0;border:0;background:none;color:var(--mute);font-size:14px;padding:8px;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- 拉霸機：一個綁緞帶的禮物盒 ---------- */
+.machine{position:relative;margin:34px 34px 0 0}
+.bow{position:absolute;left:50%;top:-33px;width:104px;margin-left:-52px;z-index:2}
+.box{position:relative;border-radius:14px;padding:16px 14px 16px;color:var(--paper);
+  background:repeating-linear-gradient(135deg,rgba(255,255,255,.045) 0 9px,transparent 9px 18px),linear-gradient(180deg,var(--pine),var(--pine-d));
+  box-shadow:0 10px 24px -12px rgba(10,30,24,.55)}
+.box::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:26px;margin-left:-13px;background:linear-gradient(90deg,var(--ribbon-d),var(--ribbon) 22% 78%,var(--ribbon-d))}
+.plate{position:relative;z-index:1;width:fit-content;max-width:100%;margin:0 auto 12px;background:var(--pine-d);border:1px solid rgba(211,178,110,.55);border-radius:99px;padding:4px 16px;font-size:15px;min-height:32px;text-align:center}
+.plate b{font-weight:700}
+.win{position:relative;z-index:1;height:168px;border-radius:9px;background:var(--paper);color:#1b1e22;overflow:hidden;border:2px solid var(--gold);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.win::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(60,48,20,.34),rgba(251,249,243,0) 34% 66%,rgba(60,48,20,.34))}
+.reel{position:absolute;inset:0}
+.reel div{position:absolute;left:0;right:0;top:50%;height:56px;margin-top:-28px;display:grid;place-items:center;font-weight:700;font-size:min(34px,8.6vw);line-height:1;white-space:nowrap;will-change:transform;color:#1b1e22}
+.mark{position:absolute;z-index:2;top:50%;width:0;height:0;margin-top:-9px;border:9px solid transparent}
+.mark.l{left:0;border-left-color:var(--ribbon);border-right-width:0}
+.mark.r{right:0;border-right-color:var(--ribbon);border-left-width:0}
+.win.hit{border-color:#f1d692;box-shadow:0 0 0 4px rgba(241,214,146,.35)}
+.win.set .reel div{opacity:.28}
+.win.set .reel .c{opacity:1;color:var(--ribbon)}
+.win.hit .reel .c{animation:hit .5s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes hit{0%{scale:1}35%{scale:1.18}100%{scale:1}}
+.idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:0 22px}
+.idle b{font-size:40px;line-height:1.15;font-variant-numeric:tabular-nums}
+.idle b.t{font-size:28px}
+.idle span{font-size:14px;color:#5d5a50}
+/* 拉桿 */
+.lever{position:absolute;right:-34px;top:0;bottom:0;width:34px;border:0;background:none;padding:0}
+.lever i{position:absolute;display:block}
+.lever .hub{left:0;top:50%;width:13px;height:46px;margin-top:-6px;border-radius:0 7px 7px 0;background:linear-gradient(180deg,#e2c582,#a98643)}
+.lever .stick{left:13px;top:50%;width:6px;height:86px;margin-top:-72px;transform-origin:50% 86px;border-radius:3px;background:linear-gradient(90deg,#c9ccd0,#8d9299)}
+.lever .ball{left:3px;top:50%;width:26px;height:26px;margin-top:-94px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ec7a6f,var(--ribbon) 45%,var(--ribbon-d))}
+.lever.pull .stick{animation:stick .9s cubic-bezier(.35,.1,.3,1)}
+.lever.pull .ball{animation:ball .9s cubic-bezier(.35,.1,.3,1)}
+@keyframes stick{0%,100%{transform:scaleY(1)}40%{transform:scaleY(-.62)}}
+@keyframes ball{0%,100%{transform:none}40%{transform:translateY(139px)}}
+.slip{position:absolute;z-index:5;left:50%;top:46%;width:7px;height:12px;border-radius:1px;pointer-events:none}
+
+/* ---------- 名單 ---------- */
+h2{font-size:15px;margin:24px 0 8px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline}
+h2 span{font-weight:400;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.done{border-top:1px solid var(--line)}
+.done div{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:baseline;padding:9px 8px;border-bottom:1px solid var(--line)}
+.done span{text-align:right}
+.done i{font-style:normal;font-size:12px;color:var(--faint)}
+.done b{font-weight:700}
+.done .me{background:var(--mine)}
+.left{display:flex;flex-wrap:wrap;gap:8px}
+.left span{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:14px}
+.left span::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px solid var(--faint)}
+.left span.on::before{background:var(--on);border-color:var(--on)}
+.left span.off{color:var(--mute);background:none}
+.left span.me{border-color:var(--ink);font-weight:600}
+.legend{font-size:13px;color:var(--mute);margin:10px 0 0}
+.mygot{text-align:center;font-size:16px;line-height:1.4}
+.mygot b{font-size:24px;display:block;color:var(--ribbon)}
+@media (prefers-color-scheme:dark){.mygot b{color:#ef8379}}
+.mygot small{color:var(--mute);font-size:13px}
+.row{display:flex;gap:10px;margin-top:10px}.row .btn{flex:1}
+
+/* ---------- 主持人面板 ---------- */
+.wrap{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:flex-end;background:var(--scrim)}
+.panel{background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;max-height:86%}
+.phead{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line)}
+.pbody{overflow:auto;padding:14px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.pbody>*{flex:none}
+.pbody p{margin:0;font-size:13px;color:var(--mute)}
+.hrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.hrow .nm{flex:1;min-width:0;font-weight:600;line-height:1.35}
+.hrow .nm small{display:block;font-weight:400;font-size:12px;line-height:1.2;color:var(--mute)}
+.hrow button{border:1px solid var(--line);background:none;border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.arm{color:var(--warn)!important;border-color:var(--warn)!important;font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="app">
+  <header class="bar">
+    <a href="/">← 所有遊戲</a>
+    <div class="right">
+      <button type="button" class="textbtn hide" id="hostBtn">主持人</button>
+      <button type="button" class="textbtn hide" id="swapBtn">換名字</button>
+    </div>
+  </header>
+  <div class="lost hide" id="lost">連線中斷，重新連線中…</div>
+
+  <!-- 還沒連上 -->
+  <main class="scroll" id="loading"><div class="head"><h1>交換禮物</h1></div><p class="lead" id="loadMsg">連線中…</p></main>
+
+  <!-- 選你是誰 -->
+  <main class="scroll hide" id="who">
+    <div class="head"><h1>你是誰？</h1><span class="n" id="whoN"></span></div>
+    <p class="lead">選你的名字，抽到的結果會記在這個名字上。</p>
+    <div class="pick" id="pick"></div>
+    <button type="button" class="linkbtn" id="watchBtn">我不抽，看大家抽就好</button>
+  </main>
+
+  <!-- 拉霸機 -->
+  <main class="scroll hide" id="play">
+    <div class="head"><h1>交換禮物</h1><span class="n" id="onN"></span></div>
+    <div class="machine" id="machine">
+      <svg class="bow" viewBox="0 0 104 44" aria-hidden="true">
+        <path d="M52 30C40 8 14 0 8 12 3 24 30 36 52 30Z" fill="#b8322a"/><path d="M52 30C64 8 90 0 96 12 101 24 74 36 52 30Z" fill="#b8322a"/>
+        <path d="M52 30C42 19 26 12 20 17 17 24 36 31 52 30Z" fill="#8e231d"/><path d="M52 30C62 19 78 12 84 17 87 24 68 31 52 30Z" fill="#8e231d"/>
+        <rect x="42" y="21" width="20" height="17" rx="5" fill="#c9443b"/>
+      </svg>
+      <div class="box">
+        <div class="plate" id="plate"></div>
+        <div class="win" id="win">
+          <div class="reel hide" id="reel"><div></div><div></div><div></div><div></div><div></div></div>
+          <div class="idle" id="idle"><b id="idleB"></b><span id="idleS"></span></div>
+          <div class="mark l"></div><div class="mark r"></div>
+        </div>
+      </div>
+      <button type="button" class="lever" id="lever" tabindex="-1" aria-hidden="true"><i class="hub"></i><i class="stick"></i><i class="ball"></i></button>
+    </div>
+    <div id="live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+    <div id="lists"></div>
+  </main>
+
+  <footer class="dock hide" id="dock">
+    <p class="err hide" id="err"></p>
+    <div id="dockIn"></div>
+  </footer>
+
+  <!-- 主持人 -->
+  <div class="wrap hide" id="hostWrap">
+    <div class="panel" role="dialog" aria-label="主持人">
+      <div class="phead"><b>主持人</b><button type="button" class="textbtn" id="hostClose">關閉</button></div>
+      <div class="pbody" id="hostBody"></div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hide', !on);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const setHTML = (el, h) => { if (el.__h !== h) { el.innerHTML = h; el.__h = h; } }; // 內容沒變就不重畫，避免點到一半按鈕被換掉
+const LS = {
+  get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+  del: k => { try { localStorage.removeItem(k); } catch (e) {} },
+};
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// 這支手機的代號
+let cid = LS.get('gift-cid');
+if (!/^[a-z0-9]{16,40}$/.test(cid || '')) { cid = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); LS.set('gift-cid', cid); }
+// 主持人連結：/gift#host=…（# 後面的內容不會送到伺服器紀錄裡，用完就從網址列拿掉）
+let token = LS.get('gift-host') || '';
+const hm = /[#&]host=([a-z0-9]+)/.exec(location.hash);
+if (hm) { token = hm[1]; try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+
+let S = null, isHost = false, es = null, lastMsg = 0, watching = false, chosen = null, busyAct = false, restoring = 0;
+const N = i => S.names[i];
+
+async function post(a, body) {
+  const r = await fetch('/api/gift', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cid, a }, body || {})) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || '發生錯誤');
+  return j;
+}
+const hostPost = (a, body) => post(a, Object.assign({ token }, body || {}));
+
+// ---------- 連線 ----------
+let retry = 0;
+function connect() {
+  clearTimeout(retry);
+  if (es) es.close();
+  es = new EventSource('/gift/events?cid=' + cid);
+  es.onmessage = e => { lastMsg = Date.now(); show('lost', false); receive(JSON.parse(e.data)); };
+  es.onerror = () => {
+    if (S) show('lost', true); else $('loadMsg').textContent = '網站正在醒來，大約要 1 分鐘，請不要關掉…';
+    if (es.readyState === 2) { clearTimeout(retry); retry = setTimeout(connect, 2500); }
+  };
+}
+// 每 20 秒報到一次：讓別人知道你還在，也讓免費主機不會在大家看結果時睡著
+async function beat() {
+  try { const j = await post('ping'); if (!j.live) connect(); else if (S && (j.boot !== S.boot || j.rev !== S.rev)) connect(); } catch (e) {}
+}
+setInterval(beat, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!es || es.readyState === 2 || Date.now() - lastMsg > 30000) connect(); else beat(); stayAwake(); } });
+addEventListener('pageshow', e => { if (e.persisted) connect(); });
+addEventListener('online', connect);
+
+let wake = null;
+async function stayAwake() { try { if (navigator.wakeLock && !document.hidden && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('click', stayAwake);
+
+function receive(s) {
+  const old = S; S = s;
+  // 進度備份：手機上的比伺服器新，代表伺服器重開過，把進度帶回去
+  let mine = null; try { mine = JSON.parse(LS.get('gift-snap')); } catch (e) {}
+  if (mine && mine.rev > s.rev) { if (Date.now() - restoring > 3000) { restoring = Date.now(); post('restore', mine).catch(() => {}); } }
+  else if (s.rev && (!mine || s.rev > mine.rev)) LS.set('gift-snap', JSON.stringify({ rev: s.rev, d: s.snap.d, s: s.snap.s }));
+  // 名字：伺服器重開後自動坐回原位；被主持人移開就重新選
+  const saved = LS.get('gift-me');
+  if (s.me !== null) { LS.set('gift-me', N(s.me)); chosen = null; watching = false; }
+  else if (old && old.me !== null && old.boot === s.boot) LS.del('gift-me');
+  else if (saved && (!old || old.boot !== s.boot)) {
+    const i = s.names.indexOf(saved);
+    if (i >= 0 && !s.out.includes(i)) post('claim', { i }).catch(() => {});
+  }
+  // 拉霸
+  if (s.spin && (!spin || spin.i !== s.spin.i || spin.who !== s.draws[s.spin.i][0] || spin.rev !== s.rev)) startSpin(s.spin);
+  else if (!s.spin && spin && (s.draws.length - 1 !== spin.i || s.draws[spin.i][0] !== spin.who || s.draws[spin.i][1] !== spin.got)) spin = null; // 重來過或進度換了
+  render();
+}
+
+// ---------- 拉霸機 ----------
+const ROW = 56, ROWS = 46;
+const cells = [...$('reel').children];
+let spin = null, raf = 0;
+const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function startSpin(sp) {
+  const [who, got] = S.draws[sp.i], used = new Set(S.draws.slice(0, sp.i).map(d => d[1]));
+  let pool = people().filter(i => !used.has(i) && i !== who);
+  if (pool.length < 3) pool = people().filter(i => i !== who); // 剩一兩個名字時，滾動改用全部名字，畫面才不會一直重複
+  const rand = rng(sp.i * 7919 + who * 101 + got), seq = [];
+  for (let k = 0; k < ROWS + 6; k++) { // 每支手機算出來的滾動順序都一樣
+    let v = pool[Math.floor(rand() * pool.length)];
+    if (k === ROWS) v = got;
+    else if (pool.length > 2) while (v === seq[k - 1] || (k === ROWS - 1 && v === got) || (k === ROWS + 1 && v === got)) v = pool[Math.floor(rand() * pool.length)];
+    seq.push(v);
+  }
+  spin = { i: sp.i, who, got, seq, rev: S.rev, t0: Date.now() - sp.ms, landed: false };
+  if (sp.ms < 900 && !calm) { $('lever').classList.remove('pull'); void $('lever').offsetWidth; $('lever').classList.add('pull'); }
+  $('play').scrollTop = 0;
+  cancelAnimationFrame(raf); frame();
+  setTimeout(render, S.spinMs - sp.ms + 30);
+  setTimeout(render, S.spinMs + S.holdMs - sp.ms + 60);
+}
+const spinning = () => !!spin && Date.now() - spin.t0 < S.spinMs;
+const holding = () => !!spin && Date.now() - spin.t0 < S.spinMs + S.holdMs;
+function paintReel(p, seq) {
+  const base = Math.round(p);
+  for (let k = -2; k <= 2; k++) {
+    const el = cells[((base + k) % 5 + 5) % 5], v = seq[base + k];
+    const t = v === undefined ? '' : N(v);
+    if (el.textContent !== t) el.textContent = t;
+    el.classList.toggle('c', k === 0);
+    el.style.transform = 'translateY(' + ((base + k - p) * ROW).toFixed(1) + 'px)';
+  }
+}
+function frame() {
+  if (!spin || !S) return;
+  const x = Math.min(1, Math.max(0, (Date.now() - spin.t0) / S.spinMs));
+  if (calm) { if (x < 1) { for (const c of cells) c.textContent = ''; cells[0].textContent = '抽籤中'; cells[0].style.transform = 'none'; } }
+  else {
+    // 前段快、後段慢慢停，最後過頭一點點再彈回來
+    const y = Math.min(1, x / .94), z = x > .94 ? (x - .94) / .06 : 0;
+    paintReel(ROWS * (1 - Math.pow(1 - y, 2.6)) + (z ? .16 * Math.sin(Math.PI * z) : 0), spin.seq);
+  }
+  if (x < 1) { raf = requestAnimationFrame(frame); return; }
+  paintReel(ROWS, spin.seq);
+  if (!spin.landed) {
+    spin.landed = true;
+    render();
+    if (Date.now() - spin.t0 < S.spinMs + 1200) slips();
+    $('live').textContent = N(spin.who) + ' 抽到 ' + N(spin.got);
+    if (spin.who === S.me && navigator.vibrate) try { navigator.vibrate([60, 40, 120]); } catch (e) {}
+  }
+}
+function slips() {
+  if (calm || !$('machine').animate) return;
+  const col = ['#b8322a', '#d3b26e', '#1f4d3f', '#fbf9f3'];
+  for (let k = 0; k < 26; k++) {
+    const el = document.createElement('i'); el.className = 'slip'; el.style.background = col[k % 4];
+    $('machine').appendChild(el);
+    const a = Math.PI * (1.08 + Math.random() * .84), d = 90 + Math.random() * 110, x = Math.cos(a) * d, y = Math.sin(a) * d, r = 200 + Math.random() * 500;
+    el.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: 'translate(' + x + 'px,' + y + 'px) rotate(' + r / 2 + 'deg)', opacity: 1, offset: .35, easing: 'ease-in' }, { transform: 'translate(' + x * 1.25 + 'px,' + (y + 260) + 'px) rotate(' + r + 'deg)', opacity: 0 }],
+      { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => el.remove();
+  }
+}
+
+// ---------- 畫面 ----------
+const people = () => S.names.map((_, i) => i).filter(i => !S.out.includes(i));
+function shownDraws() { return spinning() ? S.draws.slice(0, spin.i) : S.draws; } // 還在轉的那一抽先不公布
+const onCount = () => people().filter(i => S.on[i]).length;
+function render() {
+  if (!S) return;
+  const seated = S.me !== null, playing = seated || watching;
+  show('loading', false); show('who', !playing); show('play', playing);
+  show('swapBtn', playing && !spinning());
+  $('swapBtn').textContent = seated ? '換名字' : '我要抽';
+  show('hostBtn', isHost);
+  if (playing) renderPlay(); else renderWho();
+  if (!$('hostWrap').classList.contains('hide')) renderHost();
+}
+function renderWho() {
+  $('whoN').textContent = '在線 ' + onCount() + ' / ' + people().length;
+  if (chosen !== null && (S.on[chosen] || S.out.includes(chosen))) chosen = null;
+  setHTML($('pick'), people().map(i => {
+    const drew = S.draws.some(d => d[0] === i);
+    const note = S.on[i] ? '已上線' : drew ? '抽過了' : S.taken[i] ? '剛剛離線' : '';
+    return '<button type="button" data-i="' + i + '" aria-pressed="' + (chosen === i) + '"' + (S.on[i] ? ' disabled' : '') + '>' + esc(N(i)) + (note ? '<small>' + note + '</small>' : '') + '</button>';
+  }).join(''));
+  show('dock', chosen !== null);
+  if (chosen !== null) setHTML($('dockIn'), '<button type="button" class="btn primary" data-do="claim" style="width:100%">我是 ' + esc(N(chosen)) + '</button>');
+}
+function renderPlay() {
+  const ppl = people(), draws = shownDraws(), total = ppl.length, me = S.me;
+  const drawn = new Set(draws.map(d => d[0])), over = draws.length === total && total > 0;
+  const last = draws[draws.length - 1];
+  $('onN').textContent = '在線 ' + onCount() + ' / ' + total;
+
+  // 拉霸機視窗
+  const reelOn = !!spin || !!last;
+  show('reel', reelOn); show('idle', !reelOn);
+  $('win').classList.toggle('hit', !!spin && !spinning() && holding());
+  $('win').classList.toggle('set', reelOn && !spinning()); // 停下來之後，只有抽到的名字是亮的
+  if (!spin && last) { cancelAnimationFrame(raf); paintReel(2, [undefined, undefined, last[1]]); }
+  if (!reelOn) {
+    $('idleB').className = S.open ? 't' : '';
+    $('idleB').textContent = S.open ? '誰要先抽？' : onCount() + ' / ' + total;
+    $('idleS').textContent = S.open ? '想抽的人直接按「換我抽」' : '到齊就可以開始抽';
+  }
+  const pl = spinning() ? [spin.who, '正在抽'] : last ? [last[0], '抽到'] : null;
+  setHTML($('plate'), pl ? '<b>' + esc(N(pl[0])) + '</b> ' + pl[1] : S.open ? '開始抽了' : '等大家上線');
+
+  // 名單
+  let h = '';
+  const left = ppl.filter(i => !drawn.has(i));
+  if (draws.length) h += '<h2>抽到的結果<span>' + draws.length + ' / ' + total + '</span></h2><div class="done">'
+    + draws.slice().reverse().map(d => '<div' + (d[0] === me ? ' class="me"' : '') + '><span>' + esc(N(d[0])) + '</span><i>抽到</i><b>' + esc(N(d[1])) + '</b></div>').join('') + '</div>';
+  if (left.length) h += '<h2>還沒抽<span>' + left.length + ' 人</span></h2><div class="left">'
+    + left.map(i => '<span class="' + (S.on[i] ? 'on' : 'off') + (i === me ? ' me' : '') + '">' + esc(N(i)) + '</span>').join('') + '</div><p class="legend">綠點是在線上的人</p>';
+  if (!S.open) h += '<div class="row"><button type="button" class="btn" data-do="share">把連結傳給大家</button></div>';
+  setHTML($('lists'), h);
+
+  // 底部
+  const mine = me === null ? null : draws.find(d => d[0] === me);
+  const iAmSpinning = spinning() && spin.who === me;
+  let d = '';
+  if (over) d = (mine ? '<div class="mygot">你抽到<b>' + esc(N(mine[1])) + '</b></div>' : '') + '<div class="row"' + (mine ? '' : ' style="margin-top:0"') + '><button type="button" class="btn" data-do="copy">複製全部結果</button></div>';
+  else if (me === null) d = '';
+  else if (mine) d = '<div class="mygot">你抽到<b>' + esc(N(mine[1])) + '</b><small>還有 ' + left.length + ' 人沒抽</small></div>';
+  else {
+    const can = S.open && !holding() && !busyAct;
+    const label = iAmSpinning ? '抽籤中…' : !S.open ? '等大家到齊　' + onCount() + ' / ' + total : spinning() ? N(spin.who) + ' 正在抽' : holding() ? '下一位準備' : '換我抽';
+    d = '<button type="button" class="btn draw" data-do="draw"' + (can ? '' : ' disabled') + '>' + esc(label) + '</button>';
+  }
+  setHTML($('dockIn'), d);
+  show('dock', !!d);
+}
+let errT = 0;
+function err(t) { $('err').textContent = t; show('err', true); show('dock', true); clearTimeout(errT); errT = setTimeout(() => { show('err', false); render(); }, 4000); }
+
+// ---------- 按鈕 ----------
+$('pick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; chosen = Number(b.dataset.i); render(); });
+async function draw() {
+  if (busyAct || !S || S.me === null || !S.open || holding() || S.draws.some(d => d[0] === S.me)) return;
+  busyAct = true; render();
+  try { await post('draw'); show('err', false); } catch (e) { err(e.message); }
+  busyAct = false; render();
+}
+$('lever').onclick = draw;
+function copyText(t) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+  return new Promise((ok, fail) => {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+    let done = false; try { done = document.execCommand('copy'); } catch (e) {}
+    ta.remove(); done ? ok() : fail();
+  });
+}
+function flash(b, t) { const o = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = o; }, 2200); }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-do]'); if (!b || b.disabled) return;
+  const a = b.dataset.do;
+  if (a === 'draw') return draw();
+  if (a === 'claim') { b.disabled = true; try { await post('claim', { i: chosen }); } catch (x) { chosen = null; err(x.message); } b.disabled = false; return; }
+  if (a === 'share') {
+    const url = location.origin + '/gift';
+    if (navigator.share) { try { await navigator.share({ title: '交換禮物', url }); return; } catch (x) { if (x.name === 'AbortError') return; } }
+    return copyText(url).then(() => flash(b, '已複製連結'), () => flash(b, url));
+  }
+  if (a === 'copy') {
+    const t = '交換禮物結果\n' + S.draws.map(d => N(d[0]) + ' 抽到 ' + N(d[1])).join('\n');
+    return copyText(t).then(() => flash(b, '已複製，可以貼到群組'), () => flash(b, '複製失敗，請截圖'));
+  }
+});
+$('watchBtn').onclick = () => { watching = true; chosen = null; render(); };
+$('swapBtn').onclick = async () => {
+  watching = false; chosen = null; LS.del('gift-me');
+  if (S.me !== null) { try { await post('release'); } catch (e) { err(e.message); } }
+  render();
+};
+
+// ---------- 主持人 ----------
+let armed = '', armT = 0;
+$('hostBtn').onclick = () => { armed = ''; show('hostWrap', true); renderHost(); };
+$('hostClose').onclick = () => show('hostWrap', false);
+$('hostWrap').addEventListener('click', e => { if (e.target === $('hostWrap')) show('hostWrap', false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') show('hostWrap', false); });
+let hostErr = '';
+function hbtn(a, i, label, sure) { const k = a + ':' + i; return '<button type="button" data-h="' + k + '" data-sure="' + (sure ? 1 : '') + '"' + (armed === k ? ' class="arm"' : '') + '>' + (armed === k ? sure : label) + '</button>'; }
+function renderHost() {
+  const drawn = new Set(shownDraws().map(d => d[0])), fresh = !S.draws.length;
+  let h = hostErr ? '<div class="err" style="margin:0">' + esc(hostErr) + '</div>' : '';
+  if (!S.open) h += '<button type="button" class="btn primary" data-h="start:">人沒到齊，先開始抽</button><p>全部人都上線時會自動開始，不用按這顆。</p>';
+  else h += '<p>有人手機沒電或不方便，可以按「代抽」。</p>';
+  h += '<div>' + S.names.map((n, i) => {
+    const out = S.out.includes(i);
+    const st = out ? '不參加' : drawn.has(i) ? '抽過了' : S.on[i] ? '在線' : '離線';
+    return '<div class="hrow"><span class="nm">' + esc(n) + '<small>' + st + '</small></span>'
+      + (S.taken[i] && !out ? hbtn('kick', i, '讓出名字', '確定？') : '')
+      + (fresh && !out ? hbtn('out', i, '不參加', '確定？') : '')
+      + (fresh && out ? hbtn('in', i, '加回來', '') : '')
+      + (S.open && !out && !drawn.has(i) ? hbtn('drawFor', i, '代抽', '確定代抽？') : '') + '</div>';
+  }).join('') + '</div>';
+  const k = 'reset:';
+  h += '<button type="button" class="btn' + (armed === k ? ' arm' : '') + '" data-h="' + k + '" data-sure="1">' + (armed === k ? '再按一次，清掉所有結果' : '全部重來') + '</button><p>測試完、正式開始前按一次，抽到的結果會全部清空。</p>';
+  setHTML($('hostBody'), h);
+}
+$('hostBody').addEventListener('click', async e => {
+  const b = e.target.closest('[data-h]'); if (!b) return;
+  const k = b.dataset.h, [a, i] = k.split(':');
+  hostErr = '';
+  if (b.dataset.sure && armed !== k) { armed = k; clearTimeout(armT); armT = setTimeout(() => { armed = ''; renderHost(); }, 3500); return renderHost(); }
+  armed = '';
+  try {
+    if (a === 'in') await hostPost('out', { i, on: false });
+    else if (a === 'out') await hostPost('out', { i, on: true });
+    else await hostPost(a, { i });
+    if (a === 'start' || a === 'drawFor' || a === 'reset') show('hostWrap', false);
+  } catch (x) { hostErr = x.message; }
+  renderHost();
+});
+async function checkHost() {
+  if (!token) return;
+  try { await hostPost('host'); isHost = true; LS.set('gift-host', token); render(); }
+  catch (e) { if (/主持人/.test(e.message)) { LS.del('gift-host'); token = ''; } else setTimeout(checkHost, 5000); }
+}
+connect(); checkHost();
+</script>
+</body></html>
