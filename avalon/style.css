@@ -101,6 +101,7 @@ input::placeholder{color:var(--mute)}
 .hub .ti{white-space:nowrap;font-size:25px;line-height:1.25;letter-spacing:.06em;margin-right:-.06em}
 .hub>.nu{font-size:31px;line-height:1}.hub>.cd{font-size:50px;line-height:.95;min-width:1.4em}
 .hub .ti.good{background:linear-gradient(180deg,#e0f1ff,#7fbdf2 60%,#c3e2fb);-webkit-background-clip:text;background-clip:text;color:transparent}.hub .ti.evil{background:linear-gradient(180deg,#ffe0da,#f2746e 60%,#ffc0b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hub .tl{font-size:14px;color:#f3e2b4}.ty{display:flex;gap:9px;margin-top:2px}.ty span{display:flex;flex-direction:column;align-items:center;gap:3px;animation:pin .45s var(--out) both}.ty span+span{animation-delay:.12s}.ty img{width:32px;height:32px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}.ty b{font-size:27px;line-height:1}
 .pips{display:flex;gap:5px;margin-top:3px}.pips i{width:7px;height:7px;border-radius:50%;background:rgba(0,0,0,.45);box-shadow:inset 0 1px 1px rgba(0,0,0,.6),0 0 0 1px rgba(224,174,82,.4)}.pips i.x{background:#c2333c}.pips i.now{background:#f6d98f;box-shadow:0 0 6px #e8b75a}
 .seat{position:absolute;width:70px;margin:-26px 0 0 -35px;padding:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;cursor:default}
 .seat:focus-visible{outline-offset:4px;border-radius:8px}
@@ -145,6 +146,7 @@ input::placeholder{color:var(--mute)}
 .chip.v{transform:none}
 .chip img{position:absolute;inset:0;width:27px;height:27px;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .5s var(--io) var(--d,0s)}
 .chip .f{transform:rotateY(180deg)}.chip.up .bk{transform:rotateY(180deg)}.chip.up .f{transform:none}
+.fly.tk{width:27px!important;height:27px!important;margin:-13.5px 0 0 -13.5px!important}
 .fly{position:absolute;width:26px;height:39px;margin:-20px 0 0 -13px;z-index:3;pointer-events:none;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
 .bub{position:absolute;z-index:6;max-width:180px;padding:7px 12px;border-radius:12px;background:linear-gradient(180deg,#f8f1de,#e5d8b8);color:#2a1f10;font-size:13px;font-weight:500;line-height:1.4;border:0;text-align:left;overflow-wrap:anywhere;box-shadow:0 5px 14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(150,108,40,.35)}
 .bub.bad{background:var(--evil);color:#fff}

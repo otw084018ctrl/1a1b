@@ -77,7 +77,7 @@ ok('任何人的手機在遊戲中都收不到別人的身分', () => {
       S.my.saw.forEach(x => assert.ok(g.lady.log.some(l => l.by === i && l.who === x.who && l.good === x.good)));
       if (room.phase === 'stab') S.roles.forEach((r, j) => assert.equal(r, A.SIDE[g.roles[j]] === 'evil' ? g.roles[j] : null));
       else assert.equal(S.roles, undefined);
-      assert.equal(S.log, false); S.quests.forEach((q, r) => assert.deepEqual(S.hist.find(h => h.r === r && h.ok).team, g.hist.find(h => h.r === r && h.ok).team)); assert.ok(S.hist.every(h => h.v === undefined || h.r === S.round)); assert.ok(S.hist.filter(h => h.v !== undefined).length <= 1); // 名單一定有，誰投什麼預設隱藏
+      assert.equal(S.log, false); S.quests.forEach((q, r) => assert.deepEqual(S.hist.find(h => h.r === r && h.ok).team, g.hist.find(h => h.r === r && h.ok).team)); assert.ok(S.hist.every(h => h.v === undefined && h.y + h.n === n - 1)); // 名單一定有，誰投什麼預設隱藏
       delete S.my; delete S.roles; delete S.plan; delete S.set; delete S.snap;
       assert.ok(!/merlin|percival|loyal|assassin|morgana|mordred|oberon|minion|"good"|c{20}/.test(JSON.stringify(S)), '洩漏：' + JSON.stringify(S));
       if (room.phase === 'vote') assert.equal(S.votes, undefined);
@@ -198,10 +198,10 @@ ok('電腦的決定都合法，好人勝率合理（各人數共 3000 局）', (
   const win = { good: 0, evil: 0 }, why = {};
   for (let k = 0; k < 3000; k++) {
     const n = 5 + rnd(7), p = A.plan(n, { auto: true }), roles = []; for (const r in p.count) for (let i = 0; i < p.count[r]; i++) roles.push(r); roles.sort(() => Math.random() - .5);
-    const g = { n, roles, seeOb: true, leader: rnd(n), round: 0, tries: 0, team: [], quests: [], hist: [], lady: null }; let res = '';
+    const g = { n, roles, seeOb: true, pub: k % 2 === 0, leader: rnd(n), round: 0, tries: 0, team: [], quests: [], hist: [], lady: null }; let res = '';
     while (!res) {
       g.team = A.botTeam(g, g.leader); assert.equal(new Set(g.team).size, A.TEAM[n][g.round]);
-      const v = roles.map((_, i) => (i === g.leader ? '-' : A.botVote(g, i))); v.forEach(x => assert.ok(x === 0 || x === 1 || x === '-')); const pass = v.filter(x => x === 1).length * 2 > n - 1; g.hist.push({ team: g.team, v: v.join('') });
+      const v = roles.map((_, i) => (i === g.leader ? '-' : A.botVote(g, i))); v.forEach(x => assert.ok(x === 0 || x === 1 || x === '-')); const pass = v.filter(x => x === 1).length * 2 > n - 1; g.hist.push({ l: g.leader, team: g.team, v: v.join('') });
       if (pass) { const c = g.team.map(i => { const x = A.botCard(g, i); assert.ok(x === 1 || A.SIDE[roles[i]] === 'evil'); return x; }), fails = c.filter(x => !x).length; g.quests.push({ team: g.team, fails, ok: fails < (A.twoFails(n, g.round) ? 2 : 1) ? 1 : 0 }); g.round++; g.tries = 0; } else if (++g.tries >= 5) res = 'rejects';
       g.leader = (g.leader + 1) % n; const w = g.quests.filter(q => q.ok).length; if (w === 3) { const t = A.botStab(g); assert.equal(A.SIDE[roles[t]], 'good'); res = roles[t] === 'merlin' ? 'merlin' : 'missed'; } else if (g.quests.length - w === 3) res = 'quests';
     }
@@ -219,8 +219,14 @@ ok('電腦當隊長選到一半，主機重開後會接著選完', () => {
 });
 ok('投票紀錄：預設隱藏，房主打開才送出，結束後公開', () => {
   const a = table(5), g = run(a, { vote: (i, g) => g.tries > 0 }); assert.equal(a.ph[1].S.hist.length, g.hist.length); assert.equal(a.ph[1].S.log, true);
-  const b = table(5, { log: 1 }); let most = 0; run(b, { vote: (i, g) => g.tries > 0, each: ({ ph }) => { most = Math.max(most, ph[1].S.hist.length); } }); assert.ok(most > 2);
+  const b = table(5, { log: 1 }); let most = 0; run(b, { vote: (i, g) => g.tries > 0, each: ({ ph }) => { most = Math.max(most, ph[1].S.hist.length); } }); assert.ok(most > 2); assert.ok(b.ph[1].S.hist.every(h => h.v));
+  const c = table(5); let seen = 0; run(c, { vote: (i, g) => i % 2, each: ({ ph, room }) => { if (room.phase === 'over') return; ph.forEach(p => p.S.hist.forEach(h => { seen++; assert.equal(h.v, undefined); })); } }); assert.ok(seen); // 投完當下也只有票數
 });
+{ // 按下入座到接上連線之間，伺服器清理離線的人時不能把他踢掉
+  const g = A.create({ key: 'test', sweepMs: 20 }), code = g.handle({ a: 'create', cid: cidOf(0), name: '主' }).code; phone(g, cidOf(0), code);
+  g.handle({ a: 'join', cid: cidOf(1), room: code, name: '慢' }); g.handle({ a: 'set', cid: cidOf(0), room: code, k: 'size', v: 2 }); g.handle({ a: 'join', cid: cidOf(2), room: code, name: '觀眾' });
+  later.push(() => { const p = phone(g, cidOf(1), code), q = phone(g, cidOf(2), code); assert.equal(p.status, 200); assert.equal(p.S.me, 1); assert.equal(q.status, 200); g.stop(); count++; console.log('  ✓ 網路慢的人入座後不會被踢掉'); });
+}
 {
   const t = table(5, {}, { nightMs: 60 }); t.ph[0].do('start'); assert.equal(t.room.phase, 'night'); assert.ok(t.ph[0].S.left > 0 && t.ph[0].S.left <= 60);
   later.push(() => { assert.equal(t.room.phase, 'team'); count++; console.log('  ✓ 看身分倒數到了就自動開始'); });

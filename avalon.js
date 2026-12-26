@@ -66,7 +66,7 @@ function belief(g, me) {
     if (saw.some(l => e.includes(l.who) === l.good)) return { e, w: 0 };
     let w = role === 'percival' && know.length === 2 && know.every(i => e.includes(i)) ? 0 : 1;
     for (const q of g.quests) { const k = q.team.filter(i => e.includes(i)).length; if (k < q.fails) return { e, w: 0 }; w *= q.fails ? .75 : Math.pow(.35, k); }
-    for (const h of g.hist) { const dirty = h.team.some(i => e.includes(i)); for (const i of e) { const y = h.v[i] !== '0'; w *= dirty ? (y ? 1.25 : .75) : (y ? .85 : 1.15); } }
+    if (g.pub) for (const h of g.hist) { const dirty = h.team.some(i => e.includes(i)); for (const i of e) { const y = h.v[i] !== '0'; w *= dirty ? (y ? 1.25 : .75) : (y ? .85 : 1.15); } }
     return { e, w };
   });
   const sum = all.reduce((a, x) => a + x.w, 0) || 1, risk = Array(g.n).fill(0);
@@ -96,10 +96,10 @@ function botCard(g, me) {
   if (mates.some(i => i < me) && won < 2) return 1; // 同伴也在，留一個人出失敗就好
   return won === 2 || lost === 2 ? 0 : chance(g.round === 0 ? .5 : .8) ? 0 : 1;
 }
-// 刺客猜梅林：常常反對有壞人的隊伍、贊成乾淨隊伍的人最可疑
+// 刺客猜梅林：派人、投票都避開壞人的那個最可疑。投票沒公開時只看誰派了誰
 function botStab(g) {
-  const evil = g.roles.map(r => SIDE[r] === 'evil');
-  const x = g.roles.map((_, i) => (evil[i] ? -99 : g.hist.reduce((a, h) => a + ((h.v[i] !== '0') === !h.team.some(j => evil[j]) ? 1 : -1), 0) + Math.random() * 6));
+  const evil = g.roles.map(r => SIDE[r] === 'evil'), clean = h => !h.team.some(j => evil[j]);
+  const x = g.roles.map((_, i) => (evil[i] ? -99 : g.hist.reduce((a, h) => a + (h.l === i ? (clean(h) ? 1.5 : -1.5) : g.pub ? ((h.v[i] === '1') === clean(h) ? 1 : -1) : 0), 0) + Math.random() * (g.pub ? 6 : 3)));
   return x.indexOf(Math.max(...x));
 }
 
@@ -179,7 +179,7 @@ function create(opt = {}) {
     shuffle(roles);
     const leader = crypto.randomInt(n), lady = room.set.lady ? (leader + n - 1) % n : -1; // 湖中女神從隊長右手邊開始
     room.g = {
-      id: crypto.randomBytes(4).toString('hex'), n, roles, seeOb: room.set.seeOberon !== false,
+      id: crypto.randomBytes(4).toString('hex'), n, roles, seeOb: room.set.seeOberon !== false, pub: !!room.set.log,
       leader, round: 0, tries: 0, team: [], votes: [], cards: {}, ready: Array(n).fill(0),
       due: Date.now() + NIGHT_MS, quests: [], hist: [], lady: lady < 0 ? null : { h: lady, held: [lady], log: [] }, any: false, res: null,
     };
@@ -240,8 +240,9 @@ function create(opt = {}) {
     if (cid === room.host) v.claims = [...room.sp].filter(([c, s]) => s.want >= 0 && online(room, c)).map(([, s]) => ({ id: s.id, i: s.want, n: s.name }));
     if (me < 0) { const s = room.sp.get(cid); v.want = s ? s.want : -1; } else v.snap = seal(room);
     if (!g) return v;
-    const wait = waiting(room), full = room.set.log || ph === 'over'; // 出任務的名單一定給。誰投贊成反對預設隱藏，只留桌上正翻開的那一次；結束後公開
-    const hist = full ? g.hist : g.hist.filter((h, i) => h.ok || i === g.hist.length - 1).map(h => (h === g.hist[g.hist.length - 1] && h.r === g.round ? h : { r: h.r, t: h.t, l: h.l, team: h.team, ok: h.ok }));
+    const wait = waiting(room), full = room.set.log || ph === 'over'; // 出任務的名單一定給；結束後全部公開
+    // 誰投什麼：房主沒打開的話，結束前都不送出去，只給票數。沒通過的只留最近一次
+    const hist = g.hist.filter((h, i) => full || h.ok || i === g.hist.length - 1).map(h => { const c = k => h.v.split(k).length - 1, x = { r: h.r, t: h.t, l: h.l, team: h.team, ok: h.ok, y: c('1'), n: c('0') }; if (full) x.v = h.v; return x; });
     Object.assign(v, {
       gid: g.id, leader: g.leader, round: g.round, tries: g.tries, teams: TEAM[g.n], team: g.team, wait,
       quests: g.quests.map(q => ({ n: q.team.length, fails: q.fails, ok: q.ok })), hist, res: g.res, seeOb: g.seeOb, log: !!full,
@@ -322,7 +323,9 @@ function create(opt = {}) {
     for (;;) { let s = ''; for (let i = 0; i < 4; i++) s += ch[crypto.randomInt(ch.length)]; if (!rooms.has(s)) return s; }
   }
   const freeShield = room => { const u = new Set(room.ps.map(p => p.sh)); const f = []; for (let i = 0; i < MAX; i++) if (!u.has(i)) f.push(i); return f[crypto.randomInt(f.length)]; };
-  function seat(room, cid, name) { room.sp.delete(cid); room.ps.push({ cid, name, sh: freeShield(room) }); if (!room.host) room.host = cid; }
+  // 剛進房、還沒接上即時連線的人，從現在開始算離線時間，不然清理時會被當成早就離線而踢掉
+  const arrive = (room, cid) => { if (!room.conns.has(cid)) room.conns.set(cid, { res: new Set(), seen: 0, offAt: Date.now() }); };
+  function seat(room, cid, name) { arrive(room, cid); room.sp.delete(cid); room.ps.push({ cid, name, sh: freeShield(room) }); if (!room.host) room.host = cid; }
   function passHost(room) {
     const men = room.ps.filter(p => p.cid !== room.host && !isBot(p.cid)), next = men.find(p => online(room, p.cid)) || men[0];
     if (next) room.host = next.cid;
@@ -378,7 +381,7 @@ function create(opt = {}) {
         if (room.sp.size >= MAX_SPEC && !room.sp.has(b.cid)) fail('房間滿了');
         // 名字和離線的玩家一樣：可能是同一個人換了手機或瀏覽器，請房主確認
         const want = inGame(room) && same >= 0 && !online(room, room.ps[same].cid) ? same : -1;
-        room.sp.set(b.cid, { id: crypto.randomBytes(4).toString('hex'), name, want });
+        arrive(room, b.cid); room.sp.set(b.cid, { id: crypto.randomBytes(4).toString('hex'), name, want });
       }
       changed(room);
       return { code: room.code };
