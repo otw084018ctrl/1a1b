@@ -2,7 +2,7 @@
 # 改了畫面文字之後，重新產生只含用到的字的標題字體（需要 pip install fonttools brotli）
 # 用法：sh avalon/build-fonts.sh <CactusClassicalSerif-Regular.ttf> <GrenzeGotisch[wght].ttf>
 cd "$(dirname "$0")" || exit 1
-cat page.html app.js > .chars.txt
+cat page.html app.js face.js > .chars.txt
 pyftsubset "$1" --text-file=.chars.txt --unicodes=U+20-7E --flavor=woff2 --layout-features='*' --output-file=title.woff2
 rm .chars.txt
 fonttools varLib.instancer "$2" wght=560 -o .num.ttf -q

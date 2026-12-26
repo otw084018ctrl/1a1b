@@ -7,7 +7,7 @@
 <meta property="og:title" content="阿瓦隆">
 <meta property="og:description" content="點進來輸入名字，就能坐上圓桌">
 <title>阿瓦隆</title>
-<link rel="preload" href="/avalon/title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/avalon/title.woff2?v=2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/avalon/num.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/avalon/a/table.webp?v=1" as="image">
 <link rel="stylesheet" href="/avalon/style.css">
@@ -64,6 +64,14 @@
   </section>
 
   <div class="rev hide" id="rev"></div>
+  <div class="cam hide" id="cam" role="dialog" aria-label="自拍頭像">
+    <div class="cam-h"><span></span><b class="ti foil">自拍頭像</b><button type="button" class="tx" id="camX">關閉</button></div>
+    <div class="cam-s"><video id="camV" playsinline muted autoplay></video><canvas id="camC" width="480" height="552"></canvas></div>
+    <p class="cam-p" id="camP" aria-live="polite"></p>
+    <div class="cam-b" id="camB"></div>
+    <p class="cam-n">只有同桌的人看得到。你離開或房間關閉時，網站上的照片就會刪掉，只留在你自己的手機裡。</p>
+    <i class="cam-w" id="camW"></i>
+  </div>
   <div class="wrap" id="sheet" inert><div class="panel" role="dialog" aria-labelledby="shT" id="panel">
     <div class="ph"><b id="shT"></b><button type="button" class="tx" id="shX">關閉</button></div>
     <div class="pb" id="shB"></div>
@@ -74,5 +82,6 @@
   <div id="live" aria-live="polite"></div>
 </div>
 <script src="/avalon/voice.js"></script>
+<script src="/avalon/face.js"></script>
 <script src="/avalon/app.js"></script>
 </body></html>

@@ -35,6 +35,7 @@ for (const [url, file, type, cache] of [
   ['/avalon', 'page.html', 'text/html; charset=utf-8', 'no-store'],
   ['/avalon/app.js', 'app.js', 'text/javascript; charset=utf-8', 'no-cache'],
   ['/avalon/voice.js', 'voice.js', 'text/javascript; charset=utf-8', 'no-cache'],
+  ['/avalon/face.js', 'face.js', 'text/javascript; charset=utf-8', 'no-cache'],
   ['/avalon/voice-worklet.js', 'voice-worklet.js', 'text/javascript; charset=utf-8', 'no-cache'],
   ['/avalon/style.css', 'style.css', 'text/css; charset=utf-8', 'no-cache'],
   ['/avalon/title.woff2', 'title.woff2', 'font/woff2', 'public, max-age=604800'],
@@ -630,10 +631,10 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 // ---------- HTTP ----------
-function readJSON(req) {
+function readJSON(req, max = 1e4) {
   return new Promise((ok, fail) => {
     let d = '';
-    req.on('data', c => { d += c; if (d.length > 1e4) req.destroy(); });
+    req.on('data', c => { d += c; if (d.length > max) req.destroy(); });
     req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch (e) { fail(e); } });
   });
 }
@@ -650,6 +651,7 @@ http.createServer(async (req, res) => {
     return res.end(PAGE);
   }
   if (req.method === 'GET' && url.pathname === '/avalon/events') return avalon.connect(req, res, url.searchParams.get('cid'), url.searchParams.get('room'));
+  if (req.method === 'GET' && url.pathname.startsWith('/avalon/f/')) return avalon.face(res, url.pathname.slice(10)); // 自拍頭像
   if (req.method === 'GET' && Object.hasOwn(AVALON, url.pathname.replace(/\/$/, ''))) return sendAvalon(req, res, AVALON[url.pathname.replace(/\/$/, '')]);
 
   if (req.method === 'GET' && url.pathname === '/events') {
@@ -681,7 +683,7 @@ http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
     const key = url.pathname.slice(5);
     try {
-      const body = await readJSON(req);
+      const body = await readJSON(req, key === 'avalon' ? 3e4 : 1e4); // 阿瓦隆會送自拍頭像
       if (key === 'avalon') return send(res, 200, avalon.handle(body));
       if (Object.hasOwn(api, key)) return send(res, 200, api[key](body));
       if (!Object.hasOwn(memberApi, key)) return send(res, 404, { error: 'not found' });

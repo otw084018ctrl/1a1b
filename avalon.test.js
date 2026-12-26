@@ -253,6 +253,27 @@ if (typeof WebSocket !== 'undefined') {
   });
   later.push(() => assert.ok(srv.done, '語音測試沒跑完'));
 }
+// 自拍頭像
+const jpg = (w = 240, h = 276, n = 9000, app = 0xe0) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, app, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xda, 0, 12]), Buffer.alloc(n, 7), Buffer.from([0xff, 0xd9])]);
+const getFace = (game, id) => { const r = {}; game.face({ writeHead: (s, h) => { r.s = s; r.h = h; }, end: b => { r.b = b; } }, id); return r; };
+ok('自拍：只有同桌的人拿得到，離開就刪，不進備份', () => {
+  const t = table(10), { ph, room, game, code } = t, b = jpg().toString('base64');
+  ph[1].do('face', { b }); const id = ph[0].S.ps[1].f; assert.ok(/^[0-9a-f]{24}$/.test(id)); assert.equal(ph[0].S.ps[0].f, undefined);
+  const r = getFace(game, id); assert.equal(r.s, 200); assert.equal(r.h['Content-Type'], 'image/jpeg'); assert.ok(r.h['Cache-Control'].includes('no-store')); assert.equal(r.b.length, jpg().length);
+  assert.equal(getFace(game, 'x').s, 404);
+  game.handle({ a: 'join', cid: cidOf(50), room: code, name: '觀眾' }); const w = phone(game, cidOf(50), code); assert.ok(w.S.ps.every(p => !p.f)); assert.throws(() => w.do('face', { b }), /入座/); // 旁觀的人看不到、也不能放
+  assert.throws(() => game.handle({ a: 'face', cid: cidOf(77), room: code, b }), /不在這個房間/);
+  ph[0].do('start'); ph[0].do('ready'); assert.ok(ph[0].S.snap.length < 9000 && !JSON.stringify(room.ps).includes('face'));
+  const g2 = A.create({ key: 'test', sweepMs: 1e6 }); g2.handle({ a: 'restore', cid: cidOf(0), room: code, b: ph[0].S.snap }); const p2 = phone(g2, cidOf(0), code); assert.ok(p2.S.ps.every(p => !p.f)); // 主機重開後，要等手機重新送
+  ph[1].do('leave'); assert.equal(ph[0].S.ps[1].f, undefined); assert.equal(getFace(game, id).s, 404); // 遊戲中離開也刪
+  ph[2].do('face', { b }); const id2 = ph[0].S.ps[2].f; ph[2].do('face', { b: '' }); assert.equal(ph[0].S.ps[2].f, undefined); assert.equal(getFace(game, id2).s, 404);
+});
+ok('自拍：被請出去、關房都會刪；格式不對、太大、太快都不收', () => {
+  const { ph, game } = table(3), b = jpg().toString('base64');
+  for (const x of [jpg(4000, 4000), jpg(240, 276, 16000), jpg(240, 276, 9000, 0xe1), Buffer.from('<svg onload=alert(1)>'.repeat(20)), jpg().subarray(0, 5000)]) { assert.throws(() => ph[2].do('face', { b: x.toString('base64') }), /重拍/); game.rooms.values().next().value.conns.get(cidOf(2)).faceAt = 0; }
+  ph[2].do('face', { b }); const id = ph[0].S.ps[2].f; assert.throws(() => ph[2].do('face', { b }), /等一下/); ph[0].do('kick', { i: 2 }); assert.equal(getFace(game, id).s, 404);
+  ph[1].do('face', { b }); const id1 = ph[0].S.ps[1].f; ph[0].do('leave'); ph[1].do('leave'); assert.equal(game.rooms.size, 0); assert.equal(getFace(game, id1).s, 404);
+});
 // 投票限時、有人離線
 const flow = (o, f) => { const t = table(10, {}, Object.assign({ nightMs: 1e6, blipMs: 1 }, o)); t.ph[0].do('start'); t.ph.forEach(p => p.do('ready')); t.room.g.leader = 0; return f(t); };
 const nominate = t => { const L = t.ph[t.room.g.leader]; [1, 2, 3].forEach(i => L.do('pick', { i })); L.do('propose'); };

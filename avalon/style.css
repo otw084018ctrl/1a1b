@@ -2,7 +2,7 @@
    圓桌參考溫徹斯特城堡的圓桌：每人一格，中間一圈是五次任務。
    盾牌、桌子、皇冠、籌碼、卡牌都是 3D 算好的圖（avalon/a/），介面用同一套材質：絨布、皮革、黃銅。
    藍、紅只用來表示正義和邪惡；每個人的盾牌都避開這兩色，看盾牌猜不出陣營。 */
-@font-face{font-family:"Avalon Title";src:url(/avalon/title.woff2) format("woff2");font-display:block}
+@font-face{font-family:"Avalon Title";src:url(/avalon/title.woff2?v=2) format("woff2");font-display:block}
 @font-face{font-family:"Avalon Num";src:url(/avalon/num.woff2) format("woff2");font-display:block}
 /* 登記成顏色，天黑、天亮、刺殺時整個畫面的顏色才能一起慢慢變 */
 @property --bg{syntax:"<color>";inherits:true;initial-value:#17241f}
@@ -108,6 +108,7 @@ input::placeholder{color:var(--mute)}
 .seat.tap{cursor:pointer}
 .seat .s{position:relative;width:43px;height:49.500px;transition:transform .35s var(--out),opacity .3s,filter .3s;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6))}
 .seat .s>img{width:43px;height:49.500px}
+.seat .s.ph{width:50px;height:57.500px;margin:-5px 0 -3px}.seat .s.ph>img:first-child{width:50px;height:57.500px}
 .seat .s>svg{width:43px;height:49.500px;color:#d7b670;opacity:.75}
 .seat.on .s{transform:translate(var(--dx),var(--dy)) scale(1.09)}
 .seat.tap:active .s{transform:scale(.94)}
@@ -121,6 +122,7 @@ input::placeholder{color:var(--mute)}
 .seat .s>.go{position:absolute;left:-12px;top:-8px;width:26px;height:26px;animation:pin .4s var(--out)}
 .seat.rt .s>.go{left:auto;right:-12px}.seat.rt .s>.lk{right:auto;left:-13px} /* 徽章放在桌子外側，才不會碰到籌碼 */
 @keyframes pin{from{opacity:0;transform:scale(2) rotate(-40deg)}}
+.seat.lead .s>.go{top:23px;width:22px;height:22px} /* 隊長自己也去：徽章往下，不要被皇冠蓋住 */
 .seat.back .s{filter:brightness(.58) saturate(.6) drop-shadow(0 2px 2px rgba(0,0,0,.6))}.seat.back .n{opacity:.72}
 .seat.lead .n{border-color:#f6dc9c;box-shadow:0 0 0 1px #f6dc9c,0 0 10px rgba(240,190,90,.55)}
 /* 正在說話：盾牌後面的光暈和名牌跟著音量變亮 */
@@ -148,6 +150,13 @@ input::placeholder{color:var(--mute)}
 .chip .f{transform:rotateY(180deg)}.chip.up .bk{transform:rotateY(180deg)}.chip.up .f{transform:none}
 .fly.tk{width:27px!important;height:27px!important;margin:-13.5px 0 0 -13.5px!important}
 .fly{position:absolute;width:26px;height:39px;margin:-20px 0 0 -13px;z-index:3;pointer-events:none;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
+/* 矮的手機（iPhone SE 用 Safari 開） */
+.sm .seat{margin-top:-27px}.sm .seat .s,.sm .seat .s>img:first-child{width:34px;height:39px}.sm .seat .s.ph{width:40px;height:46px;margin:-4px 0 -3px}.sm .seat .s.ph>img:first-child{width:40px;height:46px}
+.sm .seat .n{font-size:11px;line-height:14px;padding:0 5px;margin-top:-10px}.sm .seat .r{font-size:10px;line-height:14px}.sm .seat .s>.go{width:21px;height:21px}
+.sm .crownx{width:38px;height:23.600px;margin:-12px 0 0 -19px}
+.sm .chip,.sm .chip img{width:19px;height:19px}.sm .chip{margin:-9.500px 0 0 -9.500px}
+.sm .hub{gap:0}.sm .hub .ti{font-size:19px;line-height:1.2}.sm .hub small{font-size:11px;line-height:1.25}.sm .hub>.nu{font-size:24px}.sm .hub>.cd{font-size:36px}.sm .pips{display:none}.sm .ty b,.sm .ty.q b{font-size:19px}.sm .ty img,.sm .ty.q img{width:20px;height:20px}.sm .hub small.nu{font-size:17px}.sm .hub .tl{font-size:12px}
+.sm .arcn{font-size:15px}.sm .arcn.now{font-size:18px}
 .bub{position:absolute;z-index:6;max-width:180px;padding:7px 12px;border-radius:12px;background:linear-gradient(180deg,#f8f1de,#e5d8b8);color:#2a1f10;font-size:13px;font-weight:500;line-height:1.4;border:0;text-align:left;overflow-wrap:anywhere;box-shadow:0 5px 14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(150,108,40,.35)}
 .bub.bad{background:var(--evil);color:#fff}
 
@@ -182,10 +191,10 @@ input::placeholder{color:var(--mute)}
 [data-hold]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
 /* 誰派誰 */
 .party{display:flex;align-items:flex-end;gap:8px}
-.party>i{font:400 15px/1 var(--title);letter-spacing:.06em;color:#e9cf96;padding-bottom:29px}
+.party>i{font:400 15px/1 var(--title);letter-spacing:.06em;color:#e9cf96;padding-bottom:30px}
 .party>div{flex:1;display:flex;justify-content:center;gap:2px;padding:6px 4px 5px;border-radius:10px;background:rgba(0,0,0,.24);box-shadow:inset 0 1px 4px rgba(0,0,0,.45),inset 0 0 0 1px var(--hair)}
 .pm{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;width:48px;min-width:0}
-.pm>img,.pm>svg{width:34px;height:39px;color:#d7b670;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5));transition:opacity .3s,filter .3s}.pm>svg{opacity:.55}
+.pm>img,.pm>svg{width:36px;height:41.500px;color:#d7b670;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5));transition:opacity .3s,filter .3s}.pm>svg{opacity:.55}
 .pm small{max-width:100%;font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pm.no small{color:var(--mute)}
 .pm>.pc{position:absolute;top:-13px;left:50%;width:34px;height:21px;margin-left:-17px;z-index:1}
 .party>.cap{width:52px;padding:0 0 5px}.party>.cap small{color:#f6dc9c;font-weight:600}
@@ -212,6 +221,28 @@ input::placeholder{color:var(--mute)}
 .rooms button{width:100%;display:flex;align-items:baseline;gap:10px;padding:13px 2px;border:0;border-bottom:1px solid var(--hair);background:none;text-align:left}
 .rooms b{flex:1;font-weight:600}.rooms span{font-size:13px;color:var(--mute)}
 .inv{font-size:21px;line-height:1.4;margin:0;text-align:center}
+
+/* 名字和頭像：點銅框自拍 */
+.who1{display:grid;grid-template-columns:66px 1fr;gap:14px;align-items:center}
+.who1 p{margin:5px 0 0;font-size:13px;line-height:1.4;color:var(--mute)}
+.fc{position:relative;width:66px;height:76px;padding:0;border:0;background:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55));transition:transform .15s var(--out)}
+.fc:active{transform:scale(.95)}.fc>img{width:100%;height:100%}
+.fc::before{content:"";position:absolute;inset:8% 10% 12%;background:linear-gradient(180deg,#0e1714,#1d2c26);clip-path:polygon(0 0,100% 0,100% 50%,82% 82%,50% 100%,18% 82%,0 50%)}.fc>img{position:relative}
+.fc>.cm{position:absolute;left:19px;top:19px;width:28px;height:28px}
+
+/* ---------- 自拍 ---------- */
+.cam{position:absolute;inset:0;z-index:45;display:flex;flex-direction:column;align-items:center;padding:max(6px,env(safe-area-inset-top)) 20px max(16px,env(safe-area-inset-bottom));text-align:center;background:radial-gradient(85% 45% at 50% 38%,rgba(255,206,130,.2),transparent 78%),radial-gradient(130% 95% at 50% 40%,transparent 35%,rgba(0,0,0,.7)),url(/avalon/a/felt.webp) 0 0/160px,#17241f}
+.cam-h{align-self:stretch;display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.cam-h b{font-size:23px;letter-spacing:.06em}.cam-h .tx{justify-self:end}
+.cam-s{position:relative;flex:0 1 auto;margin:auto 0;height:min(50vh,392px);aspect-ratio:40/46}.cam-s::before{content:"";position:absolute;inset:0;background:url(/avalon/a/frame.webp?v=1) center/100% 100%;filter:drop-shadow(0 14px 20px rgba(0,0,0,.65))}
+.cam-s video{position:absolute;left:25%;top:20%;width:50%;height:40%;object-fit:cover}.cam-s canvas{position:relative;display:block;width:100%;height:100%}
+.cam[data-st=still] canvas{touch-action:none;cursor:grab}
+.cam:not([data-st=live]):not([data-st=ask]) video{visibility:hidden}
+.cam-p{margin:0;min-height:48px}.cam-p b{display:block;font-size:17px;font-weight:600}.cam-p span{display:block;font-size:13px;color:var(--mute)}
+.cam-b{align-self:stretch;height:92px;display:flex;align-items:center;justify-content:center;flex:none}.cam-b .row{flex:1}
+.cam-b label{display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;cursor:pointer}.cam-b label input{position:absolute;inset:0;opacity:0;font-size:0}
+.sht{width:84px;height:84px;padding:0;border:0;border-radius:50%;background:none;filter:drop-shadow(0 6px 9px rgba(0,0,0,.6));transition:transform .14s var(--out),filter .2s}.sht img{width:100%;height:100%}.sht:active:not(:disabled){transform:scale(.92)}.sht:disabled{filter:grayscale(.7) brightness(.6)}
+.cam-n{margin:0;font-size:12.500px;line-height:1.55;color:var(--mute);text-wrap:balance}
+.cam-w{position:absolute;inset:0;background:#fff3de;opacity:0;pointer-events:none;transition:opacity .45s var(--out)}.cam-w.v{opacity:1;transition:none}
 
 /* ---------- 等待室：角色設定 ---------- */
 #mid{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -309,6 +340,7 @@ input::placeholder{color:var(--mute)}
 .fl.one>div{flex:0 0 164px}
 .fl .bk,.fl .f{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}
 .fl .bk,.fl .f>img:first-child{width:100%;height:100%}
+.fl .who{display:grid;padding:0;gap:0;place-items:center;transform:translateZ(.5px)}.fl .who img{width:56%;height:auto}
 .fl .f{transform:rotateY(180deg)}
 .fl .f span{font-size:clamp(14px,4.500vw,20px)}
 .fl.one .f span{top:66%;font-size:26px}.fl.one .pq{position:absolute;left:28%;top:17%;width:44%}

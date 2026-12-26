@@ -44,15 +44,16 @@ function blind(set, count) { const x = []; if (count.mordred) x.push('莫德雷�
 const A = n => '/avalon/a/' + n + '.webp?v=1';
 const pic = (n, c) => `<img src="${A(n)}" alt="" draggable="false"${c ? ` class="${c}"` : ''}>`;
 const use = id => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
-const shield = k => pic('s' + k);
+const shot = (u, c) => `<img src="${u}" alt="" draggable="false"${c ? ` class="${c}"` : ''}>`;
+const shield = (k, n) => { const u = Face.of(k, n); return u ? shot(u) : pic('s' + k); }; // 有自拍就用自拍，沒有就用盾牌
 const emblem = (r, kind) => `<div class="em">${pic((kind === 'none' || r === 'lady' ? 'n-' : 'p-') + r)}</div>`;
 // 先把會用到的圖抓下來，翻牌、亮身分時才不會閃
-const hold = []; setTimeout(() => ['t-yes', 't-no', 't-back', 'crown', 'mic', 'b-sword', 'c-back', 'c-ok', 'c-no', 'c-id', 'c-good', 'c-evil', ...ORDER.flatMap(r => ['n-' + r, 'p-' + r]), 'n-lady', ...Array(11).keys()].forEach(n => { const im = new Image(); im.src = A(typeof n === 'number' ? 's' + n : n); hold.push(im); }), 600);
+const hold = []; setTimeout(() => ['t-yes', 't-no', 't-back', 'crown', 'mic', 'b-sword', 'c-back', 'c-ok', 'c-no', 'c-id', 'c-good', 'c-evil', ...ORDER.flatMap(r => ['n-' + r, 'p-' + r]), 'n-lady', 'frame', 'cam', ...Array(11).keys()].forEach(n => { const im = new Image(); im.src = A(typeof n === 'number' ? 's' + n : n); hold.push(im); }), 600);
 
 // ---------- 圓桌 ----------
 const SEAT = .925; // 盾牌擺在桌緣的銅框上
 class Table {
-  constructor(el) { this.el = el; this.key = ''; this.crownAt = null; this.raf = 0; new ResizeObserver(() => { if (this.m) this.update(this.m); }).observe(el); }
+  constructor(el) { this.el = el; this.key = ''; this.lift = 0; this.crownAt = null; this.raf = 0; new ResizeObserver(() => { if (this.m) this.update(this.m); }).observe(el); }
   ang(i) { return Math.PI / 2 + ((i - this.rot + this.n) % this.n) * 2 * Math.PI / this.n; } // 自己在最下面，順時針排
   pt(a, f) { return [this.cx + Math.cos(a) * this.R * f, this.cy + Math.sin(a) * this.R * f]; } // f：離圓心多遠，1 是圖片邊緣
   sector(a1, a2, f1, f2) {
@@ -60,7 +61,8 @@ class Table {
     return `M${p(a1, f1)}L${p(a1, f2)}${arc(f2, 1)}${p(a2, f2)}L${p(a2, f1)}${arc(f1, 0)}${p(a1, f1)}Z`;
   }
   build(W, H, m) {
-    this.n = m.seats.length; this.rot = m.rot; this.R = Math.max(100, Math.min(W / 2 - 36, H / 2 - 55, 176) / SEAT); this.cx = W / 2; this.cy = H / 2 - 2;
+    this.n = m.seats.length; this.rot = m.rot; this.sm = H < 320 && !!m.ring; this.el.classList.toggle('sm', this.sm); // 矮的手機：盾牌、籌碼、字都縮一號
+    this.R = Math.max(100, Math.min(W / 2 - 36, H / 2 - (this.sm ? 44 : 55), 176) / SEAT); this.cx = W / 2; this.cy = H / 2 - 2;
     const { cx, cy, R, n } = this, half = Math.PI / n, leaf = 'leaf-' + this.el.id; // 每個半徑都對著桌子圖上的銅圈
     let s = `<defs><radialGradient id="${leaf}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R * .9}"><stop offset=".62" stop-color="#ffe39c" stop-opacity=".95"/><stop offset="1" stop-color="#d9922c" stop-opacity=".78"/></radialGradient></defs>`;
     for (let i = 0; i < n; i++) { const a = this.ang(i), d = this.sector(a - half, a + half, .589, .898); s += `<path class="wg" d="${d}"/><path class="wl" fill="url(#${leaf})" d="${d}"/><path class="wc" d="${this.sector(a - half + .012, a + half - .012, .602, .884)}"/>`; }
@@ -83,7 +85,7 @@ class Table {
     });
     this.crownAt = null; this.fresh = true;
   }
-  placeCrown(a) { const [x, y] = this.pt(a, SEAT); this.crown.style.transform = `translate(${x.toFixed(1)}px,${(y - 37).toFixed(1)}px)`; }
+  placeCrown(a) { const [x, y] = this.pt(a, SEAT); this.crown.style.transform = `translate(${x.toFixed(1)}px,${(y - (this.sm ? 34 : 37) - this.lift).toFixed(1)}px)`; }
   // 皇冠沿著桌邊順時針滑到下一位隊長
   moveCrown(i) {
     this.crown.classList.toggle('hide', i < 0); if (i < 0) { this.crownAt = null; return; }
@@ -103,11 +105,11 @@ class Table {
       w.setAttribute('class', 'wg ' + (x.empty ? 'e' : x.w && x.w !== 'on' ? x.w : '')); this.wl[i].setAttribute('class', 'wl' + (x.w === 'on' ? ' v' : '')); this.wc[i].setAttribute('class', 'wc' + (x.cap ? ' v' : ''));
       const was = b.dataset.sh, id = x.empty ? '' : String(x.sh);
       setHTML(b, x.empty ? '<div class="s"><svg viewBox="0 0 40 46"><use href="#sx"/></svg>' + (x.tap ? '<span class="plus">＋</span>' : '') + '</div>'
-        : `<div class="s">${shield(x.sh)}${x.lady ? pic('n-lady', 'lk') : ''}${x.go ? pic('b-sword', 'go') : ''}</div>` + (x.n ? `<span class="n">${esc(x.n)}</span>` : '') + (x.cap ? '<span class="r cap">隊長</span>' : '') + (x.role ? `<span class="r ${R[x.role].s}" style="animation-delay:${((i - this.rot + n) % n) * 90 + 200}ms">${tag(x.role)}</span>` : ''));
+        : `<div class="s${x.src || Face.of(x.sh) ? ' ph' : ''}">${x.src ? shot(x.src) : shield(x.sh)}${x.lady ? pic('n-lady', 'lk') : ''}${x.go ? pic('b-sword', 'go') : x.cam ? pic('cam', 'go') : ''}</div>` + (x.n ? `<span class="n">${esc(x.n)}</span>` : '') + (x.cap ? '<span class="r cap">隊長</span>' : '') + (x.role ? `<span class="r ${R[x.role].s}" style="animation-delay:${((i - this.rot + n) % n) * 90 + 200}ms">${tag(x.role)}</span>` : ''));
       b.className = 'seat' + (x.bot ? ' bot' : '') + (x.me ? ' me' : '') + (x.off ? ' off' : '') + (x.on ? ' on' : '') + (x.aim ? ' aim' : '') + (x.dim ? ' dim' : '') + (x.back ? ' back' : '') + (Math.cos(this.ang(i)) > .1 ? ' rt' : '') + (x.cap ? ' lead' : '') + (x.tap ? ' tap' : '');
       if (id && was !== id && (!this.fresh || m.intro)) { b.classList.add('new'); if (m.intro) b.firstChild.style.animation = `sit .6s ${i * 55}ms var(--out) both`; }
       b.dataset.sh = id; b.tabIndex = x.tap ? 0 : -1;
-      if (x.empty) b.setAttribute('aria-label', x.tap ? '空位，加電腦玩家' : '空位'); else b.setAttribute('aria-label', (x.n || '') + (x.bot ? '（電腦）' : '') + (x.me ? '（你）' : '') + (m.leader === i ? '，隊長' : '') + (x.on ? '，已選' : '') + (x.off ? '，離線' : '') + (x.role ? '，' + R[x.role].n : ''));
+      if (x.empty) b.setAttribute('aria-label', x.tap ? '空位，加電腦玩家' : '空位'); else b.setAttribute('aria-label', (x.cam ? '自拍當頭像：' : '') + (x.n || '') + (x.bot ? '（電腦）' : '') + (x.me ? '（你）' : '') + (m.leader === i ? '，隊長' : '') + (x.on ? '，已選' : '') + (x.off ? '，離線' : '') + (x.role ? '，' + R[x.role].n : ''));
       if (x.tap && x.on !== undefined) b.setAttribute('aria-pressed', !!x.on); else b.removeAttribute('aria-pressed');
       const c = this.c[i], ch = x.chip || '', f = c.lastChild;
       if (ch === 'y' || ch === 'x') { const u = A(ch === 'y' ? 't-yes' : 't-no'); if (f.getAttribute('src') !== u) f.src = u; f.parentNode.style.setProperty('--d', (this.fresh ? 0 : ((i - m.leader + n) % n) * 60) + 'ms'); }
@@ -119,6 +121,7 @@ class Table {
     });
     if (setHTML(this.hub, m.hub) && !this.fresh) anim(this.hub, [{ opacity: 0, transform: 'translate(-50%,-50%) translateY(7px)' }, { opacity: 1, transform: 'translate(-50%,-50%)' }], { duration: 380 });
     const fk = m.fuse ? m.fuse.id : ''; if (fk !== this.fuseKey) { this.fuseKey = fk; if (fk) { this.fuse.style.setProperty('--t', m.fuse.of + 'ms'); this.fuse.style.setProperty('--at', (m.fuse.end - Date.now() - m.fuse.of) + 'ms'); } this.fuse.setAttribute('class', 'fuse' + (fk ? ' v' : '')); }
+    const li = m.leader >= 0 && m.seats[m.leader], lift = li && !li.empty && Face.of(li.sh) ? 4 : 0; if (lift !== this.lift) { this.lift = lift; if (this.crownAt !== null && this.crownAt === this.ang(m.leader)) this.placeCrown(this.crownAt); } // 自拍的盾牌比較大，皇冠要高一點
     this.moveCrown(m.leader === undefined ? -1 : m.leader);
     this.fresh = false;
   }
@@ -184,7 +187,7 @@ async function stayAwake() { try { if (navigator.wakeLock && !document.hidden &&
 document.addEventListener('click', stayAwake);
 
 function goHome(msg) {
-  Voice.leave(); for (const k in talk) delete talk[k];
+  Voice.leave(); Face.close(); Face.clear(); for (const k in talk) delete talk[k];
   if (es) es.close(); es = null; clearTimeout(retry); room = ''; LS.del('av-room'); closeSheet(); show('rev', false); queue.length = 0; reving = stabbing = false; show('lost', false);
   try { history.replaceState(null, '', '/avalon'); } catch (e) {}
   homeMsg = msg || ''; invite = null; chat.length = 0;
@@ -220,10 +223,15 @@ function receive(s) {
   if (s.left !== undefined) due = Date.now() + s.left;
   Voice.join(s.code, cid);
   const flip = !old || (old.phase === 'lobby') !== (s.phase === 'lobby');
-  S = s;
+  S = s; Face.sync(s); if (Face.isOpen() && (s.phase !== 'lobby' || s.me < 0)) Face.close(); // 遊戲開始了就收起相機
   if (flip) { show('rev', false); if (s.phase === 'lobby') { queue.length = 0; reving = stabbing = false; } morph(render); } else render();
   if (!old || old.phase !== s.phase || old.leader !== s.leader) announce();
   if (queue.length && !reving) setTimeout(nextReveal, old && old.phase === 'quest' ? 900 : 100);
+}
+// 有人的自拍到了：桌上那面盾牌轉過來，變成他的臉
+function onFace(sh) {
+  if (!S) return; render(); if (sheet === 'chat') drawChat();
+  const i = S.ps.findIndex(p => p.sh === sh), b = main.s && main.s[i]; if (b && b.firstChild) anim(b.firstChild, [{ transform: 'perspective(300px) rotateY(-95deg)', filter: 'brightness(2)' }, { transform: 'perspective(300px) rotateY(12deg)', offset: .7 }, { transform: 'none' }], { duration: 620 });
 }
 function announce() { $('live').textContent = $('mainT').querySelector('.hub') ? $('mainT').querySelector('.hub').innerText + '。' + $('dock').innerText.split('\n').slice(0, 2).join('。') : ''; }
 
@@ -267,7 +275,7 @@ function renderTable() {
   const rot = Math.max(0, S.me), v = lastVote();
   if (S.phase === 'lobby') {
     const host = S.me >= 0 && S.host === S.me, seats = [];
-    for (let i = 0; i < S.size; i++) { const p = S.ps[i]; seats.push(p ? { n: p.n, sh: p.sh, bot: p.bot, me: i === S.me, off: !p.on, tap: host, aim: swapFrom === i } : { empty: true, tap: host && swapFrom < 0 }); }
+    for (let i = 0; i < S.size; i++) { const p = S.ps[i]; seats.push(p ? { n: p.n, sh: p.sh, bot: p.bot, me: i === S.me, off: !p.on, tap: host || i === S.me, aim: swapFrom === i, cam: i === S.me && !Face.has() } : { empty: true, tap: host && swapFrom < 0 }); }
     return main.update({ seats, rot, hub: `<span class="nu foil">${S.ps.length} / ${S.size}</span><small>${S.ps.length < S.size ? '等人入座' : '人到齊了'}</small>`, leader: S.host });
   }
   const picking = S.phase === 'team' && lead(), mayStab = S.phase === 'stab' && S.me >= 0 && S.wait.includes(S.me), mayLady = S.phase === 'lady' && S.lady.h === S.me;
@@ -296,7 +304,7 @@ $('mainT').addEventListener('click', e => {
   const b = e.target.closest('.seat'); if (!b || !S || !b.classList.contains('tap')) return; const i = Number(b.dataset.i);
   if (S.phase === 'lobby') {
     if (swapFrom >= 0) { const f = swapFrom; swapFrom = -1; render(); if (f !== i && S.ps[i]) act('swap', { i: f, j: i }); return; }
-    if (S.ps[i]) openSheet('seat', i); else act('bot'); return;
+    if (!S.ps[i]) act('bot'); else if (S.host !== S.me) Face.open(); else openSheet('seat', i); return;
   }
   if (S.phase === 'team') return act('pick', { i });
   aim = aim === i ? -1 : i; render();
@@ -457,7 +465,7 @@ async function nextReveal() {
     verdict(ok, ok ? '任務成功' : '任務失敗', x.fails ? `${x.fails} 張失敗${ok ? '，這次要兩張才算失敗' : ''}` : '沒有人出失敗');
   } else {
     const r = S.res, role = S.roles[r.hit], m = S.roles.indexOf('merlin');
-    el.innerHTML = `<h2>刺客選了 <span class="nm">${esc(name(r.hit))}</span></h2><div class="fl one"><div>${pic('c-back', 'bk')}<div class="f">${pic(R[role].s === 'good' ? 'c-good' : 'c-evil')}${pic('p-' + role, 'pq')}<span class="foil">${tag(role)}</span></div></div></div>` + foot;
+    el.innerHTML = `<h2>刺客選了 <span class="nm">${esc(name(r.hit))}</span></h2><div class="fl one"><div>${pic('c-back', 'bk')}<div class="bk who">${shield(S.ps[r.hit].sh)}</div><div class="f">${pic(R[role].s === 'good' ? 'c-good' : 'c-evil')}${pic('p-' + role, 'pq')}<span class="foil">${tag(role)}</span></div></div></div>` + foot;
     show('rev', true); anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 }); anim(el.querySelector('.fl>div'), [{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 600 });
     await wait(1900); flip(el.querySelector('.fl>div'), 900); await wait(1050); ok = r.win === 'good';
     verdict(ok, ok ? '正義方獲勝' : '邪惡方獲勝', ok ? `梅林是 ${esc(name(m))}，刺客沒認出來` : '梅林被認出來了');
@@ -533,12 +541,12 @@ function renderSheet() {
   if (sheet === 'rules') setHTML($('shB'), rulesHTML());
   if (sheet === 'log') { if (!S.hist) return closeSheet(); setHTML($('shB'), logHTML()); }
   if (sheet === 'menu') setHTML($('shB'), '<div class="stack">' + armBtn('again', '結束這局，回到等待室', '再按一次，這局就結束') + '</div>');
-  if (sheet === 'seat') { const i = sheetArg; setHTML($('shB'), '<div class="stack">' + '<button type="button" class="btn" data-m="swap">跟別人換位子</button>' + (i === S.me ? '' : (S.ps[i].bot ? '' : '<button type="button" class="btn" data-m="host">讓他當房主</button>') + armBtn('kick', '請他離開', '再按一次，請他離開')) + '<p style="margin:0;font-size:13px;color:var(--mute)">隊長會照桌上的順序，順時針輪流。</p></div>'); }
+  if (sheet === 'seat') { const i = sheetArg; setHTML($('shB'), '<div class="stack">' + (i === S.me ? `<button type="button" class="btn pri" data-m="face">${Face.has() ? '換頭像' : '自拍當頭像'}</button>` : '') + '<button type="button" class="btn" data-m="swap">跟別人換位子</button>' + (i === S.me ? '' : (S.ps[i].bot ? '' : '<button type="button" class="btn" data-m="host">讓他當房主</button>') + armBtn('kick', '請他離開', '再按一次，請他離開')) + '<p style="margin:0;font-size:13px;color:var(--mute)">隊長會照桌上的順序，順時針輪流。</p></div>'); }
 }
 $('shB').addEventListener('click', e => {
   const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m;
   if (b.dataset.sure && armed !== m) { armed = m; clearTimeout(armT); armT = setTimeout(() => { armed = ''; renderSheet(); }, 3000); return renderSheet(); }
-  const i = sheetArg; closeSheet(); if (m === 'swap') { swapFrom = i; return render(); } act(m, { i });
+  const i = sheetArg; closeSheet(); if (m === 'face') return Face.open(); if (m === 'swap') { swapFrom = i; return render(); } act(m, { i });
 });
 $('shX').onclick = closeSheet; $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
 $('ruleBtn').onclick = $('ruleT').onclick = () => openSheet('rules'); $('logBtn').onclick = () => openSheet('log'); $('chatBtn').onclick = () => openSheet('chat'); $('menuBtn').onclick = () => openSheet('menu');
@@ -559,7 +567,7 @@ function onChat(x) {
 }
 function markRead() { readId = chat.length ? chat[chat.length - 1].id : 0; LS.set('av-read-' + room, readId); renderChatBtn(); }
 function renderChatBtn() { const n = chat.filter(m => m.id > readId).length; setHTML($('chatBtn'), use('i-chat') + '<span>聊天</span>' + (n ? `<i>${n > 99 ? '99+' : n}</i>` : '')); }
-function drawChat() { setHTML($('msgs'), chat.length ? chat.map(m => `<div class="m${m.ev ? ' bad' : ''}">${shield(m.sh)}<div><b>${esc(m.n)}</b><span>${esc(m.t)}</span></div></div>`).join('') : '<p style="margin:0;color:var(--mute)">還沒有人說話。訊息也會從桌上那個人的位置冒出來。</p>'); $('msgs').scrollTop = 1e9; }
+function drawChat() { setHTML($('msgs'), chat.length ? chat.map(m => `<div class="m${m.ev ? ' bad' : ''}">${shield(m.sh, m.n)}<div><b>${esc(m.n)}</b><span>${esc(m.t)}</span></div></div>`).join('') : '<p style="margin:0;color:var(--mute)">還沒有人說話。訊息也會從桌上那個人的位置冒出來。</p>'); $('msgs').scrollTop = 1e9; }
 async function send(t) { if (!t.trim()) return; try { await api('chat', { t }); } catch (e) { closeSheet(); fail(e.message); } }
 $('sayF').addEventListener('submit', e => { e.preventDefault(); const t = $('sayI').value; $('sayI').value = ''; send(t); });
 $('quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { send(b.textContent); closeSheet(); } });
@@ -621,8 +629,8 @@ setMute(LS.get('av-mute') === '1');
 let introDone = false;
 const myName = () => LS.get('av-name') || LS.get('1a1b-name') || '';
 function renderHome() {
-  hero.update({ seats: [...Array(10)].map((_, i) => ({ sh: i })), rot: 0, hub: '<span class="ti foil">阿瓦隆</span>', leader: 5, intro: !introDone }); introDone = true;
-  const err = homeMsg ? `<p class="err" role="alert">${esc(homeMsg)}</p>` : '', nm = `<input type="text" id="nm" maxlength="10" placeholder="你的名字" aria-label="你的名字" autocomplete="nickname">`, typed = { nm: ($('nm') && $('nm').value) || myName(), cd: $('cd') ? $('cd').value : '' };
+  hero.update({ seats: [...Array(10)].map((_, i) => ({ sh: i, src: i ? '' : Face.home() })), rot: 0, hub: '<span class="ti foil">阿瓦隆</span>', leader: 5, intro: !introDone }); introDone = true;
+  const err = homeMsg ? `<p class="err" role="alert">${esc(homeMsg)}</p>` : '', nm = `<div class="who1"><button type="button" class="fc" data-h="face" aria-label="${Face.home() ? '換頭像' : '自拍當頭像'}">${Face.home() ? shot(Face.home()) : pic('frame') + pic('cam', 'cm')}</button><div><input type="text" id="nm" maxlength="10" placeholder="你的名字" aria-label="你的名字" autocomplete="nickname"><p>${Face.home() ? '點照片可以重拍或拿掉' : '點相機自拍當頭像，不拍也可以'}</p></div></div>`, typed = { nm: ($('nm') && $('nm').value) || myName(), cd: $('cd') ? $('cd').value : '' };
   const h = invite
     ? `<p class="inv ti"><span class="nm">${esc(invite.host)}</span> 邀你坐上圓桌</p>` + err + nm + `<button type="button" class="btn pri" data-h="join" data-v="${invite.code}">${invite.wait && invite.n < invite.size ? '入座' : '進去旁觀'}</button><p class="sub" style="margin:0;text-align:center;font-size:13px;color:var(--mute)">房號 ${invite.code}，${invite.n} / ${invite.size} 人${invite.wait ? '' : '，已經開始了'}</p><button type="button" class="link" data-h="home">我要自己開房間</button>`
     : err + nm + '<button type="button" class="btn pri" data-h="create">開房間</button>'
@@ -636,7 +644,7 @@ async function loadHome() { if (room) return; try { roomList = (await api('list'
 setInterval(() => { if (!room && !document.hidden) loadHome(); }, 6000);
 $('homeIn').addEventListener('click', async e => {
   const b = e.target.closest('[data-h]'); if (!b || b.disabled) return; const h = b.dataset.h;
-  if (h === 'rules') return openSheet('rules'); if (h === 'home') { invite = null; homeMsg = ''; try { history.replaceState(null, '', '/avalon'); } catch (x) {} return renderHome(); }
+  if (h === 'face') return Face.open(); if (h === 'rules') return openSheet('rules'); if (h === 'home') { invite = null; homeMsg = ''; try { history.replaceState(null, '', '/avalon'); } catch (x) {} return renderHome(); }
   const nm = $('nm').value.trim(), code = h === 'code' ? $('cd').value.trim().toUpperCase() : b.dataset.v; homeMsg = '';
   if (!nm) { homeMsg = '先輸入你的名字'; renderHome(); $('nm').focus(); return; }
   if (h === 'code' && code.length !== 4) { homeMsg = '房號是 4 個字'; return renderHome(); }
@@ -646,6 +654,7 @@ $('homeIn').addEventListener('click', async e => {
 });
 $('homeIn').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing) return; const q = e.target.id === 'cd' ? '[data-h=code]' : invite ? '[data-h=join]' : ''; if (q) $('homeIn').querySelector(q).click(); });
 
+Face.dress();
 (async function boot() {
   const r = (new URLSearchParams(location.search).get('r') || LS.get('av-room') || '').toUpperCase();
   if (/^[A-Z0-9]{4}$/.test(r)) {

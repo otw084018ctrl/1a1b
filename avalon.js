@@ -103,6 +103,19 @@ function botStab(g) {
   return x.indexOf(Math.max(...x));
 }
 
+// 只收自己網頁做出來的小張 JPEG：240×276、15 KB 以內、不帶拍攝資訊（EXIF 可能有位置）
+const FACE = { w: 240, h: 276, max: 15e3 };
+function goodFace(b) {
+  if (b.length < 200 || b.length > FACE.max || b[0] !== 0xff || b[1] !== 0xd8 || b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9) return false;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return false; const m = b[i + 1], n = b.readUInt16BE(i + 2);
+    if (m === 0xe1 || m === 0xda || n < 2) return false;
+    if (m >= 0xc0 && m <= 0xc2) return b.readUInt16BE(i + 5) === FACE.h && b.readUInt16BE(i + 7) === FACE.w;
+    i += 2 + n;
+  }
+  return false;
+}
+
 function create(opt = {}) {
   const env = process.env;
   const BLIP_MS = opt.blipMs || Number(env.AVALON_BLIP_MS) || 8000;        // 短暫斷線不算離線
@@ -236,7 +249,7 @@ function create(opt = {}) {
     const v = {
       code: room.code, uid: room.uid, boot, rev: room.rev, phase: ph, size: room.size, me,
       host: seatOf(room, room.host), set: room.set, plan: plan(room.size, room.set),
-      ps: room.ps.map(p => ({ n: p.name, sh: p.sh, on: online(room, p.cid), bot: isBot(p.cid) || undefined })),
+      ps: room.ps.map(p => ({ n: p.name, sh: p.sh, on: online(room, p.cid), bot: isBot(p.cid) || undefined, f: me >= 0 && room.faces && room.faces.has(p.cid) ? room.faces.get(p.cid).id : undefined })), // 照片只給同桌的人，旁觀的人看到的是盾牌
       specs: [...room.sp].filter(([c]) => online(room, c)).map(([, s]) => s.name),
     };
     if (cid === room.host) v.claims = [...room.sp].filter(([c, s]) => s.want >= 0 && online(room, c)).map(([, s]) => ({ id: s.id, i: s.want, n: s.name }));
@@ -269,7 +282,13 @@ function create(opt = {}) {
       for (const r of c.res) if (r.writableLength > 4e5) r.destroy(); else r.write(msg); // 手機早就斷了但沒通知，不要一直堆資料
     }
   }
-  const changed = room => { bump(room); armClock(room); broadcast(room); wakeBots(room); };
+  // 自拍頭像：只放在記憶體，不進備份。人離開座位、換手機接手、關房，照片就跟著刪掉
+  function dropFaces(room) { if (room.faces) for (const c of [...room.faces.keys()]) { const p = room.ps.find(x => x.cid === c); if (!p || p.left) room.faces.delete(c); } }
+  function face(res, id) {
+    for (const r of rooms.values()) if (r.faces) for (const f of r.faces.values()) if (f.id === id) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': f.buf.length, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' }); return res.end(f.buf); }
+    res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end();
+  }
+  const changed = room => { dropFaces(room); bump(room); armClock(room); broadcast(room); wakeBots(room); };
   const tell = (room, t) => { const m = ev('note', { t }); for (const c of room.conns.values()) for (const r of c.res) r.write(m); };
   const anyone = room => room.ps.some(p => !isBot(p.cid) && online(room, p.cid));
   // 倒數：看身分、投票都有時間限制，到了就往下走，不會因為有人離開卡住整桌
@@ -349,7 +368,7 @@ function create(opt = {}) {
     room.ps.splice(i, 1);
     if (!room.ps.some(p => !isBot(p.cid))) closeRoom(room); // 只剩電腦就關房間
   }
-  function closeRoom(room) { rooms.delete(room.code); clearTimeout(room.botT); if (room.clock) clearTimeout(room.clock.t); for (const cid of [...(room.voice || new Map()).keys()]) dropVoice(room, cid); for (const c of room.conns.values()) for (const r of c.res) r.end(ev('gone', {})); }
+  function closeRoom(room) { rooms.delete(room.code); room.faces = null; clearTimeout(room.botT); if (room.clock) clearTimeout(room.clock.t); for (const cid of [...(room.voice || new Map()).keys()]) dropVoice(room, cid); for (const c of room.conns.values()) for (const r of c.res) r.end(ev('gone', {})); }
   const getRoom = b => rooms.get(String(b.room || '').toUpperCase());
 
   const open = {
@@ -521,6 +540,16 @@ function create(opt = {}) {
     },
   };
   const member = {
+    face(b, room, me) {
+      if (me < 0) fail('入座之後才能換頭像');
+      const all = room.faces || (room.faces = new Map()), c = conn(room, b.cid), now = Date.now();
+      if (!b.b) { if (all.delete(b.cid)) { bump(room); broadcast(room); } return { ok: true }; }
+      if (c) { if (now - (c.faceAt || 0) < 1200) fail('等一下再換'); c.faceAt = now; }
+      const buf = Buffer.from(String(b.b), 'base64'); if (!goodFace(buf)) fail('這張照片不能用，重拍一張');
+      all.set(b.cid, { id: crypto.randomBytes(12).toString('hex'), buf });
+      bump(room); broadcast(room);
+      return { ok: true };
+    },
     ping(b, room) { const c = conn(room, b.cid); if (c) c.seen = Date.now(); return { live: !!c && c.res.size > 0, rev: room.rev, boot }; },
     chat(b, room, me) {
       if (me < 0) fail('旁觀的人不能發言');
@@ -657,7 +686,7 @@ function create(opt = {}) {
   }, opt.sweepMs || Number(env.AVALON_SWEEP_MS) || 2000);
   sweeper.unref();
 
-  return { handle, connect, voice, view, rooms, stop: () => { clearInterval(sweeper); for (const r of rooms.values()) { clearTimeout(r.botT); if (r.clock) clearTimeout(r.clock.t); } } };
+  return { handle, connect, voice, face, view, rooms, stop: () => { clearInterval(sweeper); for (const r of rooms.values()) { clearTimeout(r.botT); if (r.clock) clearTimeout(r.clock.t); } } };
 }
 
 module.exports = { create, botTeam, botVote, botCard, botStab, plan, knows, SIDE, TEAM, EVIL, REC, MIN, MAX, maxEvil, twoFails };
