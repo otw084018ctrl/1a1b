@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" id="tc" content="#17241f">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="阿瓦隆">
+<meta property="og:description" content="點進來輸入名字，就能坐上圓桌">
+<title>阿瓦隆</title>
+<link rel="preload" href="/avalon/title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/avalon/num.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/avalon/a/table.webp?v=1" as="image">
+<link rel="stylesheet" href="/avalon/style.css">
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs">
+  <radialGradient id="sheen"><stop offset=".3" stop-color="#8a5a1c" stop-opacity=".25"/><stop offset=".62" stop-color="#a86c22" stop-opacity=".75"/><stop offset="1" stop-color="#5a3308" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gBrass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fbe9b6"/><stop offset=".5" stop-color="#dcae55"/><stop offset="1" stop-color="#b5802d"/></linearGradient>
+  <linearGradient id="gGood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4b9be0"/><stop offset="1" stop-color="#164a7e"/></linearGradient>
+  <linearGradient id="gEvil" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9525a"/><stop offset="1" stop-color="#7a141f"/></linearGradient>
+  <symbol id="sx" viewBox="0 0 40 46"><path d="M2 2H38V22C38 33 30 40.500 20 44.500 10 40.500 2 33 2 22Z" fill="#0b0f0d" fill-opacity=".45" stroke="currentColor" stroke-width="1.500" stroke-dasharray="3.500 3.500"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12C5 6.500 8.300 4.500 12 4.500S19 6.500 22 12C19 17.500 15.700 19.500 12 19.500S5 17.500 2 12Z" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.300" fill="currentColor"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3H19V17.500M6 3A2.500 2.500 0 0 0 3.500 5.500V8H8.500V5.500A2.500 2.500 0 0 0 6 3ZM8.500 8V18.500A2.500 2.500 0 0 0 11 21H19A2.500 2.500 0 0 0 21.500 18.500V17.500H13.500V18.500A2.500 2.500 0 0 1 11 21M12 7.500H16M12 11.500H16" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4.500H20A1.500 1.500 0 0 1 21.500 6V15.500A1.500 1.500 0 0 1 20 17H12L7 21V17H4A1.500 1.500 0 0 1 2.500 15.500V6A1.500 1.500 0 0 1 4 4.500ZM7.500 9H16.500M7.500 12.500H13" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <!-- 角色徽記（自己畫的） -->
+  <symbol id="e-merlin" viewBox="0 0 24 24"><path d="M13.500 .8C15 2.500 14.600 4 14 5L18.600 16.200C14.500 17.700 9.500 17.700 5.400 16.200L10.300 4C11 2.300 12 1.300 13.500 .8ZM12 8.200 11.100 10.600 8.700 11.500 11.100 12.400 12 14.800 12.900 12.400 15.300 11.500 12.900 10.600Z" fill="currentColor" fill-rule="evenodd"/><path d="M4.500 17.600C9 19.500 15 19.500 19.500 17.600 21.500 18.200 23 19.100 23 20 23 22 18 23.300 12 23.300S1 22 1 20C1 19.100 2.500 18.200 4.500 17.600Z" fill="currentColor"/></symbol>
+  <symbol id="e-percival" viewBox="0 0 24 24"><path d="M4.500 3H19.500C19.500 9.500 16.500 13 13.300 13.800V18.500L17.500 21V22.500H6.500V21L10.700 18.500V13.800C7.500 13 4.500 9.500 4.500 3Z" fill="currentColor"/></symbol>
+  <symbol id="e-loyal" viewBox="0 0 24 24"><path d="M12 0 14 3V14H19V16.500H13.300V20.500A1.900 1.900 0 1 1 10.700 20.500V16.500H5V14H10V3Z" fill="currentColor"/></symbol>
+  <symbol id="e-mordred" viewBox="0 0 24 24"><path d="M2 19 1 6 7 11 11 3.500 12.500 7 10.500 11.500 13 14 11 19Z" fill="currentColor"/><path d="M13.500 19 15.500 13.800 13 11.200 14.800 7.500 17 11 23 6 22 19Z" fill="currentColor"/></symbol>
+  <symbol id="e-morgana" viewBox="0 0 24 24"><path d="M14 1.500A10.500 10.500 0 1 0 22.300 16.500 8.800 8.800 0 1 1 14 1.500Z" fill="currentColor"/><path d="M18.500 4 19.500 6.500 22 7.500 19.500 8.500 18.500 11 17.500 8.500 15 7.500 17.500 6.500Z" fill="currentColor"/></symbol>
+  <symbol id="e-assassin" viewBox="0 0 24 24"><path d="M12 23.500 9 17V9H5.500V6.700H10.600V4A1.900 1.900 0 1 1 13.400 4V6.700H18.500V9H15V17Z" fill="currentColor"/></symbol>
+  <symbol id="e-oberon" viewBox="0 0 24 24"><path d="M12 22.500V9M12 15C8 15 5 12.500 5 8.500M12 12C16 12 19 9.500 19 5.500M5 8.500C5 6 3.500 4.500 2 4M5 8.500C5.500 6 7.500 5 8.500 3M19 5.500C19 3.500 17.500 2.500 16 1.500M19 7.500C20 6 21.500 5.500 22.500 4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="e-minion" viewBox="0 0 24 24"><path d="M5 1.500V23" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M6.500 3H22L17.500 7.500 21 11 16.500 11.500 17.500 15 6.500 14Z" fill="currentColor"/></symbol>
+  <symbol id="e-lady" viewBox="0 0 24 24"><path d="M12 0 13.800 2.600V11H17.500V13H6.500V11H10.200V2.600Z" fill="currentColor"/><path d="M1.500 17.500C4 15.500 6 15.500 8.500 17.500S13 19.500 15.500 17.500 20 15.500 22.500 17.500M4 22C6 20.500 7.500 20.500 9.500 22S13 23.500 15 22 18.500 20.500 20.500 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="e-fail" viewBox="0 0 24 24"><path d="M15.500 0 17.800 2.600 16.300 10.500 12.800 9.200 14 2.400Z" fill="currentColor"/><path d="M8.600 9.800 11.400 11.800 13.600 10.900V14.200H18.500V16.700H12.900V20.500A1.900 1.900 0 1 1 10.300 20.500V16.700H4.600V14.200H9.600Z" fill="currentColor"/></symbol>
+</defs></svg>
+<div class="app" id="app">
+  <header class="bar">
+    <a class="tx" id="backA" href="/">← 所有遊戲</a>
+    <button type="button" class="tx hide" id="leaveBtn">離開</button>
+    <b id="barT"></b>
+    <div class="r"><button type="button" class="tx hide" id="menuBtn">房主</button><button type="button" class="tx" id="ruleBtn">規則</button></div>
+  </header>
+  <div class="lost hide" id="lost">連線中斷，重新連線中…</div>
+
+  <main class="home" id="home">
+    <div class="table" id="heroT"></div>
+    <div class="stack" id="homeIn"></div>
+  </main>
+
+  <section id="room" class="hide">
+    <div id="mid"><div class="table" id="mainT"></div><div class="conf" id="conf"></div></div>
+    <footer class="dock"><p class="err hide" id="err" role="alert"></p><div id="dock"></div></footer>
+    <nav class="tools" id="tools">
+      <button type="button" data-hold id="idBtn"><svg aria-hidden="true"><use href="#i-eye"/></svg>按住看身分</button>
+      <button type="button" id="logBtn"><svg aria-hidden="true"><use href="#i-log"/></svg>投票紀錄</button>
+      <button type="button" id="chatBtn">聊天</button>
+    </nav>
+  </section>
+
+  <div class="rev hide" id="rev"></div>
+  <div class="wrap" id="sheet" inert><div class="panel" role="dialog" aria-labelledby="shT" id="panel">
+    <div class="ph"><b id="shT"></b><button type="button" class="tx" id="shX">關閉</button></div>
+    <div class="pb" id="shB"></div>
+    <div class="msgs hide" id="msgs"></div>
+    <div class="say hide" id="say"><div class="quick" id="quick"></div><form id="sayF"><input type="text" id="sayI" maxlength="120" placeholder="說點什麼" autocomplete="off" enterkeyhint="send"><button class="btn pri">送出</button></form></div>
+  </div></div>
+  <div class="idv" id="idv"></div>
+  <div id="live" aria-live="polite"></div>
+</div>
+<script src="/avalon/app.js"></script>
+</body></html>

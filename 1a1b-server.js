@@ -5,8 +5,9 @@ const os = require('os');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const Poker = require('./poker.js');
-const gift = require('./gift.js').create(); // 交換禮物（獨立的一頁，不走房間）
+const avalon = require('./avalon.js').create(); // 阿瓦隆（獨立的一頁，自己管房間）
 
 const PORT = Number(process.env.PORT) || 3000;
 const envList = (k, d) => (process.env[k] ? process.env[k].split(',').map(Number) : d);
@@ -28,7 +29,25 @@ const DROP_GAME_MS = Number(process.env.DROP_GAME_MS) || 90000;   // 對局中�
 const DROP_SPEC_MS = Number(process.env.DROP_SPEC_MS) || 30000;   // 觀戰者離線多久就移出
 const rooms = new Map();
 const PAGE = fs.readFileSync(path.join(__dirname, 'page.html'), 'utf8'); // 前端頁面
-const GIFT_PAGE = fs.readFileSync(path.join(__dirname, 'gift.html'), 'utf8');
+// 阿瓦隆的網頁檔案。程式和樣式每次都確認有沒有新版，字體可以放在手機裡久一點
+const AVALON = {};
+for (const [url, file, type, cache] of [
+  ['/avalon', 'page.html', 'text/html; charset=utf-8', 'no-store'],
+  ['/avalon/app.js', 'app.js', 'text/javascript; charset=utf-8', 'no-cache'],
+  ['/avalon/style.css', 'style.css', 'text/css; charset=utf-8', 'no-cache'],
+  ['/avalon/title.woff2', 'title.woff2', 'font/woff2', 'public, max-age=604800'],
+  ['/avalon/num.woff2', 'num.woff2', 'font/woff2', 'public, max-age=604800'],
+  ...fs.readdirSync(path.join(__dirname, 'avalon', 'a')).filter(f => f.endsWith('.webp')).map(f => ['/avalon/a/' + f, 'a/' + f, 'image/webp', 'public, max-age=604800']), // 盾牌、桌子、卡牌的圖
+]) {
+  const body = fs.readFileSync(path.join(__dirname, 'avalon', file));
+  AVALON[url] = { body, gz: type.startsWith('text/') ? zlib.gzipSync(body) : null, type, cache, tag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' };
+}
+function sendAvalon(req, res, f) {
+  if (req.headers['if-none-match'] === f.tag) { res.writeHead(304, { ETag: f.tag, 'Cache-Control': f.cache }); return res.end(); }
+  const gz = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, Object.assign({ 'Content-Type': f.type, 'Cache-Control': f.cache, ETag: f.tag, Vary: 'Accept-Encoding' }, gz ? { 'Content-Encoding': 'gzip' } : {}));
+  res.end(gz ? f.gz : f.body);
+}
 
 // ---------- 小工具 ----------
 // 4 個不重複數字，第一位不能是 0
@@ -628,11 +647,8 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(PAGE);
   }
-  if (req.method === 'GET' && (url.pathname === '/gift' || url.pathname === '/gift/')) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    return res.end(GIFT_PAGE);
-  }
-  if (req.method === 'GET' && url.pathname === '/gift/events') return gift.connect(req, res, url.searchParams.get('cid'));
+  if (req.method === 'GET' && url.pathname === '/avalon/events') return avalon.connect(req, res, url.searchParams.get('cid'), url.searchParams.get('room'));
+  if (req.method === 'GET' && Object.hasOwn(AVALON, url.pathname.replace(/\/$/, ''))) return sendAvalon(req, res, AVALON[url.pathname.replace(/\/$/, '')]);
 
   if (req.method === 'GET' && url.pathname === '/events') {
     const room = rooms.get(url.searchParams.get('room'));
@@ -664,7 +680,7 @@ http.createServer(async (req, res) => {
     const key = url.pathname.slice(5);
     try {
       const body = await readJSON(req);
-      if (key === 'gift') return send(res, 200, gift.handle(body));
+      if (key === 'avalon') return send(res, 200, avalon.handle(body));
       if (Object.hasOwn(api, key)) return send(res, 200, api[key](body));
       if (!Object.hasOwn(memberApi, key)) return send(res, 404, { error: 'not found' });
       const room = rooms.get(body.room);
