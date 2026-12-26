@@ -264,7 +264,7 @@ function create(opt = {}) {
     for (const [cid, c] of room.conns) {
       if (!c.res.size) continue;
       const msg = ev('state', view(room, cid));
-      for (const r of c.res) r.write(msg);
+      for (const r of c.res) if (r.writableLength > 4e5) r.destroy(); else r.write(msg); // 手機早就斷了但沒通知，不要一直堆資料
     }
   }
   const changed = room => { bump(room); broadcast(room); wakeBots(room); armNight(room); };
@@ -355,7 +355,7 @@ function create(opt = {}) {
       const h = r.ps.find(p => p.cid === r.host);
       return { exists: true, code: r.code, me: seatOf(r, b.cid) >= 0 || r.sp.has(b.cid), host: h ? h.name : '', n: r.ps.length, size: r.size, wait: r.phase === 'lobby' };
     },
-    restore(b) { const ok = restore(b.b); if (ok) { const r = getRoom(b); if (r) broadcast(r); } return { ok }; },
+    restore(b) { const ok = restore(b.b); if (ok) { const r = getRoom(b); if (r) { broadcast(r); wakeBots(r); armNight(r); } } return { ok }; },
     create(b) {
       const name = cleanName(b.name);
       if (rooms.size >= MAX_ROOMS) fail('現在房間太多了，晚點再開');

@@ -10,7 +10,9 @@ function setHTML(el, h) {
   el.innerHTML = h; el.__h = h; return true;
 }
 document.addEventListener('pointerdown', e => { finger = e.target; }, true);
-for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => setTimeout(() => { finger = null; for (const [el, h] of [...later]) setHTML(el, h); }, 50), true);
+const lifted = () => setTimeout(() => { finger = null; for (const [el, h] of [...later]) setHTML(el, h); }, 50);
+for (const t of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) document.addEventListener(t, e => { if (!e.touches || !e.touches.length) lifted(); }, true);
+addEventListener('blur', lifted);
 const LS = {
   get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
@@ -144,8 +146,10 @@ let cid = LS.get('av-cid');
 if (!/^[a-z0-9]{16,40}$/.test(cid || '')) { cid = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); LS.set('av-cid', cid); }
 let S = null, room = '', es = null, lastMsg = 0, retry = 0, misses = 0, invite = null, roomList = [], homeMsg = '', busy = false;
 async function api(a, b) {
-  const r = await fetch('/api/avalon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cid, a, room }, b || {})) });
-  const j = await r.json(); if (!r.ok) throw new Error(j.error || '發生錯誤'); return j;
+  const ac = new AbortController(), kill = setTimeout(() => ac.abort(), 12000); let r, j;
+  try { r = await fetch('/api/avalon', { signal: ac.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cid, a, room }, b || {})) });
+    j = await r.json(); } catch (e) { throw new Error('連線不穩，再試一次'); } finally { clearTimeout(kill); }
+  if (!r.ok) throw new Error(j.error || '發生錯誤'); return j;
 }
 const snapGet = () => { try { return JSON.parse(LS.get('av-snap')); } catch (e) { return null; } };
 function enter(code) { room = code; misses = 0; LS.set('av-room', code); try { history.replaceState(null, '', '/avalon?r=' + code); } catch (e) {} connect(); }
@@ -194,7 +198,10 @@ let nightEnd = 0, tally = null; // tally：剛投完，圓心正在公布的票�
 let aim = -1, card = null, swapFrom = -1, ringN = 0, lastGid = '';
 function receive(s) {
   const old = S && S.uid === s.uid ? S : null, mine = snapGet();
-  if (mine && mine.uid === s.uid && mine.rev > s.rev) { api('restore', { b: mine.b }).catch(() => {}); if (!old) return; }
+  if (mine && mine.uid === s.uid && mine.rev > s.rev) {
+    const skip = () => { LS.del('av-snap'); if (!old) connect(); };
+    api('restore', { b: mine.b }).then(j => { if (!j.ok) skip(); }, skip); if (!old) return;
+  }
   if (s.snap) LS.set('av-snap', JSON.stringify({ room: s.code, uid: s.uid, rev: s.rev, b: s.snap }));
   const same = old && old.gid === s.gid;
   if (!same || old.phase !== s.phase || old.round !== s.round || old.leader !== s.leader) { aim = -1; card = null; }
@@ -363,7 +370,12 @@ function renderDock() {
 }
 let errT = 0;
 function fail(t, soft) { $('err').textContent = t; $('err').className = 'err' + (soft ? ' soft' : ''); show('err', true); anim($('err'), [{ opacity: 0, transform: 'translateX(-50%) translateY(8px)' }, { opacity: 1, transform: 'translateX(-50%)' }], { duration: 220 }); clearTimeout(errT); errT = setTimeout(() => show('err', false), 4000); }
-async function act(a, b) { if (busy) return; busy = true; try { await api(a, b); show('err', false); } catch (e) { fail(e.message); } busy = false; }
+const line = []; // 這幾種動作點很快時要一個一個送，不能丟掉
+async function act(a, b) {
+  if (busy) { if (['pick', 'vote', 'bot'].includes(a) && line.length < 12) line.push([a, b]); return; }
+  busy = true; try { await api(a, b); show('err', false); } catch (e) { line.length = 0; fail(e.message); } busy = false;
+  const n = line.shift(); if (n) act(...n);
+}
 function flash(b, t) { const o = b.innerHTML; b.textContent = t; setTimeout(() => { b.innerHTML = o; }, 2000); }
 function copyText(t) {
   if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(t);
@@ -381,6 +393,7 @@ $('dock').addEventListener('click', async e => {
   if (a === 'fit') return act('set', { k: 'size', v: S.ps.length });
   if (a === 'vote') return act('vote', { v: Number(v) });
   if (a === 'card') {
+    if (S.phase !== 'quest' || S.myCard !== null || !S.team.includes(S.me)) return renderDock(); // 換階段的瞬間點到
     const c = Number(v); if (card !== c) { card = c; for (const x of $('dock').querySelectorAll('.tc')) x.setAttribute('aria-pressed', x.dataset.v === String(c)); const t = document.createElement('div'); t.innerHTML = dockHTML(); $('dock').querySelector('.hand>div').innerHTML = t.querySelector('.hand>div').innerHTML; $('dock').__h = dockHTML(); return; } if (busy) return; busy = true; try { await api('card', { v: c }); } catch (x) { card = null; renderDock(); fail(x.message); } busy = false; return;
   }
   if (a === 'lady') { const i = aim, n = name(i); await act('lady', { i }); if (S.my && S.my.saw.some(x => x.who === i)) fail(`按住「看身分」，看 ${n} 的查驗結果`); return; }
@@ -409,19 +422,20 @@ function unveil(on, e, el) {
   } else { v.classList.remove('in'); v.innerHTML = ''; if (S && S.gid && LS.get('av-seen') !== S.gid) { LS.set('av-seen', S.gid); if (S.phase === 'night') renderDock(); } }
 }
 document.addEventListener('pointerdown', e => { const b = e.target.closest('[data-hold]'); if (b && e.button < 1) unveil(true, e, b); });
-for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => unveil(false));
+for (const t of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) document.addEventListener(t, () => unveil(false));
 addEventListener('blur', () => unveil(false));
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
 document.addEventListener('keydown', e => { const b = e.target.closest && e.target.closest('[data-hold]'); if (b && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); unveil(true, null, b); } if (e.key === 'Escape') closeSheet(); });
 document.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') unveil(false); });
 
 // ---------- 揭曉：任務卡、刺殺 ----------
+let revId = 0;
 const wait = ms => new Promise(r => setTimeout(r, calm ? 0 : ms));
 async function nextReveal() {
   if (reving || !queue.length || !S || !S.quests) return;
-  reving = true; const q = queue.shift(); stabbing = q.k === 'stab'; const el = $('rev'); closeSheet();
+  const run = ++revId; reving = true; const q = queue.shift(); stabbing = q.k === 'stab'; const el = $('rev'); closeSheet();
   const flip = (c, d) => { const a = anim(c, [{ transform: 'none' }, { transform: 'translateY(-10px) rotateY(90deg)', offset: .5 }, { transform: 'rotateY(180deg)' }], { duration: d, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }); if (!a) c.style.transform = 'rotateY(180deg)'; };
-  const verdict = async (good, t, p) => { const v = el.querySelector('.vd'); v.innerHTML = `<b class="${good ? 'good' : 'evil'}">${t}</b><p>${p}</p>`; v.style.opacity = 1; anim(v, [{ opacity: 0, transform: 'scale(.94)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 520 }); const b = el.querySelector('.btn'); b.style.visibility = 'visible'; anim(b, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 250, fill: 'backwards' }); $('live').textContent = t + '。' + p; };
+  const verdict = async (good, t, p) => { if (run !== revId || !reving) return; const v = el.querySelector('.vd'); v.innerHTML = `<b class="${good ? 'good' : 'evil'}">${t}</b><p>${p}</p>`; v.style.opacity = 1; anim(v, [{ opacity: 0, transform: 'scale(.94)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 520 }); const b = el.querySelector('.btn'); b.style.visibility = 'visible'; anim(b, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 250, fill: 'backwards' }); $('live').textContent = t + '。' + p; };
   const foot = '<div class="vd"></div><button type="button" class="btn pri" style="visibility:hidden;min-width:190px">回到圓桌</button>';
   let ok = true;
   if (q.k === 'quest') {
@@ -442,8 +456,11 @@ async function nextReveal() {
     await wait(1900); flip(el.querySelector('.fl>div'), 900); await wait(1050); ok = r.win === 'good';
     verdict(ok, ok ? '正義方獲勝' : '邪惡方獲勝', ok ? `梅林是 ${esc(name(m))}，刺客沒認出來` : '梅林被認出來了');
   }
-  el.querySelector('.btn').onclick = () => {
-    const done = () => { show('rev', false); reving = stabbing = false; ringN = S && S.quests ? S.quests.length : 0; if (queue.length) return nextReveal(); if (S) render(); };
+  if (run !== revId || !reving) return;
+  const back = el.querySelector('.btn'); if (q.k === 'quest') setTimeout(() => { if (run === revId && reving && !back.disabled) back.click(); }, 8000);
+  back.onclick = () => {
+    back.disabled = true;
+    const done = () => { if (run !== revId) return; show('rev', false); reving = stabbing = false; ringN = S && S.quests ? S.quests.length : 0; if (queue.length) return nextReveal(); if (S) render(); };
     const a = anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }); if (a) a.onfinish = done; else done();
   };
 }
@@ -548,10 +565,10 @@ if (window.visualViewport) { const fit = () => { $('app').style.height = visualV
 const talk = {}; let glowing = false, lockT = 0;
 function setTalk(sh, lv) { const t = talk[sh]; if (lv < 0) { if (t) t.end = Date.now() + 120; return; } talk[sh] = { v: t ? t.v : 0, to: lv, end: Date.now() + 700 }; if (!glowing) { glowing = true; requestAnimationFrame(glow); } }
 function glow() {
-  const now = Date.now(); let any = false;
-  if (S) S.ps.forEach((p, i) => {
-    const t = talk[p.sh], b = main.s && main.s[i]; if (!t || !b) return;
-    if (now > t.end) { delete talk[p.sh]; b.removeAttribute('data-talk'); b.style.removeProperty('--lv'); return; }
+  const now = Date.now(); let any = false; for (const k in talk) if (now > talk[k].end) delete talk[k];
+  (main.s || []).forEach((b, i) => {
+    const p = S && S.ps[i], t = p && talk[p.sh];
+    if (!t) { if (b.hasAttribute('data-talk')) { b.removeAttribute('data-talk'); b.style.removeProperty('--lv'); } return; }
     any = true; t.v += (t.to - t.v) * (t.to > t.v ? .45 : .12); b.setAttribute('data-talk', ''); b.style.setProperty('--lv', t.v.toFixed(3));
     if (i === S.me) $('micBtn').style.setProperty('--lv', t.v.toFixed(3));
   });
@@ -569,12 +586,26 @@ Voice.hook = {
 };
 {
   const b = $('micBtn'); let id = null;
-  b.addEventListener('pointerdown', e => { if (e.button > 0 || id !== null) return; id = e.pointerId; try { b.setPointerCapture(id); } catch (x) {} Voice.press(); });
-  const up = e => { if (e.pointerId === id) { id = null; Voice.release(); } };
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, up);
+  const end = () => { if (id === null) return; id = null; Voice.release(); };
+  // 新的第一根手指碰到畫面，代表之前那根早就放開了（只是手機沒通知）
+  document.addEventListener('pointerdown', e => { if (id !== null && e.isPrimary && e.pointerId !== id) end(); }, true);
+  b.addEventListener('pointerdown', e => { if (e.button > 0) return; if (id !== null) end(); id = e.pointerId; try { b.setPointerCapture(id); } catch (x) {} Voice.press(); });
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, e => { if (e.pointerId === id) end(); }, true);
+  b.addEventListener('lostpointercapture', e => { if (e.pointerId === id) end(); });
+  for (const t of ['touchend', 'touchcancel']) document.addEventListener(t, e => { if (![...e.touches].some(x => b.contains(x.target))) end(); }, true);
+  for (const t of ['blur', 'pagehide']) addEventListener(t, end);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) end(); });
+  // 一邊按著說話，一邊用另一隻手指按別的按鈕：手機瀏覽器不會送出點擊，所以自己補
+  let other = null;
+  document.addEventListener('pointerdown', e => { other = id !== null && e.pointerType === 'touch' && e.pointerId !== id && !b.contains(e.target) ? { id: e.pointerId, el: e.target.closest('button') } : null; }, true);
+  document.addEventListener('pointerup', e => {
+    const o = other; if (!o || o.id !== e.pointerId) return; other = null; const at = document.elementFromPoint(e.clientX, e.clientY);
+    if (o.el && !o.el.disabled && o.el.contains(at) && !o.el.hasAttribute('data-hold')) { o.el.click(); o.el.__at = Date.now(); }
+  }, true);
+  document.addEventListener('click', e => { const el = e.isTrusted && e.target.closest('button'); if (el && Date.now() - (el.__at || 0) < 600) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); // 有送的瀏覽器就不要算兩次
   b.addEventListener('contextmenu', e => e.preventDefault());
-  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); Voice.press(); } });
-  b.addEventListener('keyup', () => Voice.release()); b.addEventListener('blur', () => { id = null; Voice.release(); });
+  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); id = 'key'; Voice.press(); } });
+  b.addEventListener('keyup', () => { if (id === 'key') end(); }); b.addEventListener('blur', () => { if (id === 'key') end(); });
 }
 function setMute(on) { Voice.mute(on); LS.set('av-mute', on ? '1' : '0'); const b = $('spkBtn'); b.setAttribute('aria-pressed', !on); b.innerHTML = use(on ? 'i-mute' : 'i-spk'); }
 $('spkBtn').onclick = () => { const on = LS.get('av-mute') !== '1'; setMute(on); fail(on ? '已關掉語音，聽不到大家說話' : '已打開語音', true); };
