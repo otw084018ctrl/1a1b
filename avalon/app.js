@@ -158,6 +158,7 @@ function connect() {
   const my = es = new EventSource('/avalon/events?cid=' + cid + '&room=' + room);
   es.addEventListener('state', e => { if (my !== es) return; lastMsg = Date.now(); misses = 0; show('lost', false); receive(JSON.parse(e.data)); });
   es.addEventListener('chat', e => { if (my === es) onChat(JSON.parse(e.data)); });
+  es.addEventListener('note', e => { if (my === es && S) fail(JSON.parse(e.data).t, true); });
   es.addEventListener('gone', e => { if (my === es) goHome(JSON.parse(e.data).kicked ? '房主請你離開了' : '這個房間已經關閉'); });
   es.onerror = () => { if (my !== es) return; if (S) show('lost', true); if (es.readyState === 2) { clearTimeout(retry); retry = setTimeout(recover, misses ? 2500 : 300); } };
 }
@@ -194,7 +195,7 @@ function morph(f) { if (!calm && document.startViewTransition && !document.hidde
 
 // ---------- 收到新狀態 ----------
 const queue = []; let reving = false, stabbing = false; // 等著播放的揭曉畫面
-let nightEnd = 0, tally = null; // tally：剛投完，圓心正在公布的票數
+let due = 0, tally = null; // tally：剛投完，圓心正在公布的票數
 let aim = -1, card = null, swapFrom = -1, ringN = 0, lastGid = '';
 function receive(s) {
   const old = S && S.uid === s.uid ? S : null, mine = snapGet();
@@ -210,13 +211,13 @@ function receive(s) {
     if (old.phase === 'quest') old.wait.filter(i => s.phase !== 'quest' || !s.wait.includes(i)).forEach((i, k) => setTimeout(() => main.fly(i), k * 120));
     if (old.phase === 'vote' && s.phase !== 'vote') {
       const x = s.hist[s.hist.length - 1];
-      if (x) { const me = tally = { y: x.y, n: x.n, ok: x.ok }; if (!x.v) s.ps.forEach((p, i) => { if (i !== old.leader) setTimeout(() => main.fly(i, 't-back'), ((i - old.leader + s.ps.length) % s.ps.length) * 35); }); setTimeout(() => { if (tally === me) { tally = null; if (S && S.phase !== 'lobby') renderTable(); } }, 3600); }
+      if (x) { const me = tally = { y: x.y, n: x.n, q: x.q, ok: x.ok }; if (x.q && old.myVote === null && s.me !== old.leader) setTimeout(() => fail('時間到，這次算你棄權', true), 0); if (!x.v) s.ps.forEach((p, i) => { if (i !== old.leader) setTimeout(() => main.fly(i, 't-back'), ((i - old.leader + s.ps.length) % s.ps.length) * 35); }); setTimeout(() => { if (tally === me) { tally = null; if (S && S.phase !== 'lobby') renderTable(); } }, 3600); }
     }
     if (s.quests.length > old.quests.length) queue.push({ k: 'quest', i: s.quests.length - 1 });
     if (s.phase === 'over' && old.phase === 'stab') queue.push({ k: 'stab' });
   } else { ringN = s.quests ? s.quests.length : 0; tally = null; }
   if (!queue.length && !reving) ringN = s.quests ? s.quests.length : 0;
-  if (s.phase === 'night') nightEnd = Date.now() + s.left;
+  if (s.left !== undefined) due = Date.now() + s.left;
   Voice.join(s.code, cid);
   const flip = !old || (old.phase === 'lobby') !== (s.phase === 'lobby');
   S = s;
@@ -251,11 +252,11 @@ const lastVote = () => { const h = S.hist && S.hist[S.hist.length - 1]; return h
 function hubHTML() {
   const q = `<small>第${CN[S.round + 1]}次任務</small>`, pips = `<div class="pips" title="第 ${S.tries + 1} 組提名">${[0, 1, 2, 3, 4].map(k => `<i class="${k < S.tries ? 'x' : k === S.tries ? 'now' : ''}"></i>`).join('')}</div>`;
   const need = S.teams[S.round];
-  if (tally && S.phase !== 'vote' && S.phase !== 'over') return `<small class="tl">${tally.ok ? '表決通過' : '沒有通過'}</small><div class="ty"><span>${pic('t-yes')}<b class="nu foil">${tally.y}</b></span><span>${pic('t-no')}<b class="nu foil">${tally.n}</b></span></div>`;
+  if (tally && S.phase !== 'vote' && S.phase !== 'over') return `<small class="tl">${tally.ok ? '表決通過' : '沒有通過'}</small><div class="ty${tally.q ? ' q' : ''}"><span>${pic('t-yes')}<b class="nu foil">${tally.y}</b></span><span>${pic('t-no')}<b class="nu foil">${tally.n}</b></span></div>${tally.q ? `<small>${tally.q} 人棄權</small>` : ''}`;
   switch (S.phase) {
     case 'night': return '<small>天黑了</small><span class="nu foil cd" id="cdn"></span><small>秒後開始</small>';
     case 'team': return q + `<span class="ti foil">選${CN[need]}人</span>` + pips;
-    case 'vote': return q + '<span class="ti foil">表決</span>' + pips;
+    case 'vote': return '<span class="ti foil">表決</span><span class="nu sec" id="cdn"></span>' + pips;
     case 'quest': return q + `<span class="ti foil">出任務</span><small class="nu">${S.team.length - S.wait.length} / ${S.team.length}</small>`;
     case 'lady': return '<small>湖中女神</small><span class="ti foil">查驗</span>';
     case 'stab': return '<small>最後一搏</small><span class="ti foil" style="font-size:21px">刺殺梅林</span>';
@@ -281,10 +282,15 @@ function renderTable() {
     return x;
   });
   const ring = S.teams.map((n, k) => ({ n, st: k < ringN ? (S.quests[k].ok ? 'ok' : 'no') : k === S.round && S.phase !== 'over' && S.phase !== 'stab' && ringN === S.quests.length ? 'now' : '' }));
-  main.update({ seats, rot, ring, hub: hubHTML(), fuse: S.phase === 'night' ? { id: S.gid, end: nightEnd, of: S.of } : null, leader: ['team', 'vote', 'quest'].includes(S.phase) ? S.leader : -1 });
+  main.update({ seats, rot, ring, hub: hubHTML(), fuse: S.left !== undefined ? { id: [S.gid, S.phase, S.round, S.tries].join(), end: due, of: S.of } : null, leader: ['team', 'vote', 'quest'].includes(S.phase) ? S.leader : -1 });
   tick();
 }
-function tick() { const e = $('cdn'); if (!e) return; const n = String(Math.max(0, Math.ceil((nightEnd - Date.now()) / 1000))); if (e.textContent === n) return; e.textContent = n; if (n <= 5) anim(e, [{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 420 }); }
+function tick() {
+  const e = $('cdn'); if (!e || !S) return; const n = Math.max(0, Math.ceil((due - Date.now()) / 1000)); if (e.textContent === String(n)) return; e.textContent = n;
+  const mine = S.phase === 'vote' && S.myVote === null && !lead(); e.classList.toggle('low', S.phase === 'vote' && n <= 5);
+  if (n <= 5) anim(e, [{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 420 });
+  if (mine && n === 5) { try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (x) {} }
+}
 setInterval(tick, 150);
 $('mainT').addEventListener('click', e => {
   const b = e.target.closest('.seat'); if (!b || !S || !b.classList.contains('tap')) return; const i = Number(b.dataset.i);
@@ -320,7 +326,7 @@ function dockHTML() {
     return h + (host ? btn('start', '開始', { c: 'pri' }) : say2('人到齊了', `等 ${esc(name(S.host))} 按開始`));
   }
   const off = w.filter(i => !S.ps[i].on), stuck = host && w.length && off.length === w.length && S.phase !== 'night';
-  const skip = !stuck ? '' : btn('skip', { team: `${esc(name(S.leader))} 離線了，換下一位隊長`, vote: '把離線的人算反對', quest: '離線的人算出成功', lady: '跳過這次查驗', stab: '刺客離線了，讓其他壞人指認' }[S.phase]);
+  const skip = !stuck ? '' : btn('skip', { team: `${esc(name(S.leader))} 離線了，換下一位隊長`, vote: '不等離線的人', quest: '離線的人算出成功', lady: '跳過這次查驗', stab: '刺客離線了，讓其他壞人指認' }[S.phase]);
   if (S.phase === 'over') {
     const r = S.res, m = S.roles.indexOf('merlin');
     const why = { rejects: '連續五組人被否決', quests: '三次任務失敗', merlin: `刺客刺中了梅林 ${esc(name(m))}`, missed: `刺客刺到 ${esc(name(r.hit === null ? 0 : r.hit))}，梅林是 ${esc(name(m))}` }[r.why];
@@ -342,7 +348,7 @@ function dockHTML() {
   if (S.phase === 'vote') {
     if (me < 0) return party() + sub1(waitTxt(w));
     if (lead()) return h + party() + sub1((five ? five + '。' : '') + `隊長不投票，${waitTxt(w)}`) + skip;
-    return h + party() + sub1(five || (S.myVote === null ? two || '同意讓這組人出任務嗎？' : waitTxt(w) + '，投完前都可以改')) + '<div class="row vote">' + btn('vote', pic('t-yes') + '贊成', { v: 1, p: S.myVote === 1 }) + btn('vote', pic('t-no') + '反對', { v: 0, p: S.myVote === 0 }) + '</div>' + skip;
+    return h + party() + sub1(five || (S.myVote === null ? (two ? two + '。' : '') + '限時投票，沒投算棄權' : waitTxt(w) + '，投完前都可以改')) + '<div class="row vote">' + btn('vote', pic('t-yes') + '贊成', { v: 1, p: S.myVote === 1 }) + btn('vote', pic('t-no') + '反對', { v: 0, p: S.myVote === 0 }) + '</div>' + skip;
   }
   if (S.phase === 'quest') {
     const v = lastVote();
@@ -362,7 +368,7 @@ function dockHTML() {
   }
   return h;
 }
-const cnt = v => `${v.y} 贊成、${v.n} 反對`;
+const cnt = v => `${v.y} 贊成、${v.n} 反對` + (v.q ? `、${v.q} 棄權` : '');
 function renderDock() {
   const k = [S.phase, S.round, S.tries, S.leader === S.me, swapFrom >= 0].join();
   if (setHTML($('dock'), dockHTML()) && k !== dockKey) anim($('dock'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260 });
@@ -488,7 +494,7 @@ function rulesHTML() {
   const merlin = '看得到壞人' + (bl.length ? `，除了${bl.join('和')}` : '') + '。要引導大家，又不能讓刺客發現。';
   return '<div class="doc">' + (c ? `<h2>這局的角色</h2><div class="inrole">${ORDER.filter(r => c[r] > 0).map(r => `<span class="${R[r].s === 'good' ? 'g' : 'e'}">${tag(r)}${c[r] > 1 ? ' ×' + c[r] : ''}</span>`).join('')}</div>` : '')
     + `<h2>怎麼算贏</h2><p><b class="good">正義方</b>：完成三次任務，而且梅林沒被刺客認出來。</p><p><b class="evil">邪惡方</b>：破壞三次任務，或讓連續五組人被否決，或在最後刺中梅林。</p>`
-    + `<h2>一次任務怎麼進行</h2><ol><li>皇冠在誰頭上，誰就是隊長。隊長選人出任務，可以選自己。</li><li>隊長不投票，其他人投贊成或反對，投完一起公布票數。贊成過半才通過，平手算否決。</li><li>沒通過，皇冠交給下一位，重新選人。同一次任務連續五組人被否決，邪惡方直接獲勝。</li><li>通過後，隊員各出一張任務卡。好人只能出成功，壞人可以出成功或失敗。</li><li>卡片混在一起翻開，只看得到有幾張失敗。有一張失敗，任務就失敗。</li></ol><p>每次出任務的名單和結果都在「任務紀錄」。誰投贊成、誰投反對不公開，只公布票數，整局結束後才看得到。房主可以改成全程公開。</p>`
+    + `<h2>一次任務怎麼進行</h2><ol><li>皇冠在誰頭上，誰就是隊長。隊長選人出任務，可以選自己。</li><li>隊長不投票，其他人投贊成或反對，投完一起公布票數。限時 30 秒，沒投算棄權。贊成比反對多才通過，平手算否決。</li><li>沒通過，皇冠交給下一位，重新選人。同一次任務連續五組人被否決，邪惡方直接獲勝。</li><li>通過後，隊員各出一張任務卡。好人只能出成功，壞人可以出成功或失敗。</li><li>卡片混在一起翻開，只看得到有幾張失敗。有一張失敗，任務就失敗。</li></ol><p>每次出任務的名單和結果都在「任務紀錄」。誰投贊成、誰投反對不公開，只公布票數，整局結束後才看得到。房主可以改成全程公開。</p><p>有人離線時不會卡住：輪到他當隊長就換下一位，輪到他出任務就算成功。</p>`
     + `<h2>最後的刺殺</h2><p>完成三次任務後，壞人亮出身分一起討論，由刺客指認一個人。那個人是梅林，邪惡方反敗為勝；不是的話，正義方獲勝。</p>`
     + `<h2>每次任務幾個人</h2><table><tr><th>人數</th><th>好／壞</th><th>一</th><th>二</th><th>三</th><th>四</th><th>五</th></tr>${Object.keys(TEAMS).filter(n => n >= 5 || (S && S.size === Number(n))).map(n => `<tr${S && S.size === Number(n) ? ' class="hl"' : ''}><td>${n}</td><td>${n - EV[n]}／${EV[n]}</td>${TEAMS[n].map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table><p>7 人以上的第四次任務，要兩張失敗才算失敗。11 人和不到 5 人是自訂規則，官方只有 5 到 10 人。</p>`
     + `<h2>角色</h2>${ORDER.map(r => `<div class="role">${emblem(r)}<div><h3 class="${R[r].s}">${R[r].n}</h3><p>${r === 'merlin' ? merlin : r === 'mordred' ? '梅林看不到他。' : R[r].short + '。'}</p><p class="lore">${R[r].lore}</p></div></div>`).join('')}`
@@ -510,7 +516,7 @@ function logHTML() {
   h += `<h3 class="ti sec">投票紀錄</h3><div class="key"><span class="log" style="display:flex"><b class="y" style="min-height:0;border:0"><i></i></b>贊成</span><span class="log" style="display:flex"><b class="x" style="min-height:0;border:0"><i></i></b>反對</span><span>金底：出任務</span><span>上緣金線：隊長</span></div><div class="log" style="grid-template-columns:30px repeat(${n},1fr)"><div class="hd"></div>` + S.ps.map((p, i) => `<div class="hd"${i === S.me ? ' style="font-weight:700"' : ''}>${shield(p.sh)}${esc([...p.n].slice(0, 2).join(''))}</div>`).join('');
   S.hist.forEach(x => {
     if (x.ok && x.r >= ringN && x.r < S.quests.length) return;
-    h += `<div class="k">${x.r + 1}-${x.t + 1}</div>` + S.ps.map((p, i) => { const v = { 1: ['y', '贊成'], 0: ['x', '反對'] }[x.v[i]] || ['', '隊長']; return `<div class="${v[0]}${x.team.includes(i) ? ' t' : ''}${x.l === i ? ' l' : ''}" role="img" aria-label="${esc(p.n)}${v[1]}${x.team.includes(i) ? '，出任務' : ''}">${v[0] ? '<i></i>' : ''}</div>`; }).join('');
+    h += `<div class="k">${x.r + 1}-${x.t + 1}</div>` + S.ps.map((p, i) => { const v = { 1: ['y', '贊成'], 0: ['x', '反對'], '.': ['q', '棄權'] }[x.v[i]] || ['', '隊長']; return `<div class="${v[0]}${x.team.includes(i) ? ' t' : ''}${x.l === i ? ' l' : ''}" role="img" aria-label="${esc(p.n)}${v[1]}${x.team.includes(i) ? '，出任務' : ''}">${v[0] ? '<i></i>' : ''}</div>`; }).join('');
   });
   return h + '</div>';
 }

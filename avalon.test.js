@@ -77,7 +77,7 @@ ok('任何人的手機在遊戲中都收不到別人的身分', () => {
       S.my.saw.forEach(x => assert.ok(g.lady.log.some(l => l.by === i && l.who === x.who && l.good === x.good)));
       if (room.phase === 'stab') S.roles.forEach((r, j) => assert.equal(r, A.SIDE[g.roles[j]] === 'evil' ? g.roles[j] : null));
       else assert.equal(S.roles, undefined);
-      assert.equal(S.log, false); S.quests.forEach((q, r) => assert.deepEqual(S.hist.find(h => h.r === r && h.ok).team, g.hist.find(h => h.r === r && h.ok).team)); assert.ok(S.hist.every(h => h.v === undefined && h.y + h.n === n - 1)); // 名單一定有，誰投什麼預設隱藏
+      assert.equal(S.log, false); S.quests.forEach((q, r) => assert.deepEqual(S.hist.find(h => h.r === r && h.ok).team, g.hist.find(h => h.r === r && h.ok).team)); assert.ok(S.hist.every(h => h.v === undefined && h.y + h.n === n - 1 && h.q === 0)); // 名單一定有，誰投什麼預設隱藏
       delete S.my; delete S.roles; delete S.plan; delete S.set; delete S.snap;
       assert.ok(!/merlin|percival|loyal|assassin|morgana|mordred|oberon|minion|"good"|c{20}/.test(JSON.stringify(S)), '洩漏：' + JSON.stringify(S));
       if (room.phase === 'vote') assert.equal(S.votes, undefined);
@@ -253,6 +253,23 @@ if (typeof WebSocket !== 'undefined') {
   });
   later.push(() => assert.ok(srv.done, '語音測試沒跑完'));
 }
+// 投票限時、有人離線
+const flow = (o, f) => { const t = table(10, {}, Object.assign({ nightMs: 1e6, blipMs: 1 }, o)); t.ph[0].do('start'); t.ph.forEach(p => p.do('ready')); t.room.g.leader = 0; return f(t); };
+const nominate = t => { const L = t.ph[t.room.g.leader]; [1, 2, 3].forEach(i => L.do('pick', { i })); L.do('propose'); };
+const check = (name, f) => later.push(() => { f(); count++; console.log('  ✓ ' + name); });
+flow({ voteMs: 80 }, t => {
+  nominate(t); assert.ok(t.ph[1].S.left > 0 && t.ph[1].S.left <= 80 && t.ph[1].S.of === 80); [1, 2, 3].forEach(i => t.ph[i].do('vote', { v: 1 })); [4, 5].forEach(i => t.ph[i].do('vote', { v: 0 }));
+  check('投票時間到：沒投的算棄權，3 比 2 通過', () => { const h = t.room.g.hist[0]; assert.equal(h.v, '-11100....'); assert.equal(h.ok, 1); assert.equal(t.room.phase, 'quest'); assert.deepEqual([t.ph[8].S.hist[0].y, t.ph[8].S.hist[0].n, t.ph[8].S.hist[0].q], [3, 2, 4]); });
+});
+flow({ voteMs: 80 }, t => { nominate(t); [1, 2].forEach(i => t.ph[i].do('vote', { v: 1 })); [4, 5].forEach(i => t.ph[i].do('vote', { v: 0 })); check('投票時間到：平手不通過，換下一位隊長', () => { assert.equal(t.room.g.hist[0].ok, 0); assert.equal(t.room.g.leader, 1); assert.equal(t.room.g.tries, 1); assert.equal(t.room.phase, 'team'); }); });
+flow({ voteMs: 80 }, t => { nominate(t); t.ph.forEach(p => p.off()); check('真人都離線時不會自己一直倒數到輸', () => { assert.equal(t.room.phase, 'vote'); assert.equal(t.room.g.hist.length, 0); const p = phone(t.game, cidOf(3), t.code); assert.ok(p.S.left > 0); assert.ok(t.room.clock); }); });
+flow({ offMs: 60, sweepMs: 20 }, t => { t.ph[0].off(); check('隊長斷線太久，自動換下一位', () => { assert.equal(t.room.g.leader, 1); assert.equal(t.room.g.tries, 0); assert.equal(t.room.phase, 'team'); }); });
+flow({ offMs: 1e6, sweepMs: 20 }, t => { t.ph[0].do('leave'); t.room.rev -= 5000; check('隊長按離開，馬上換人；其他人在線上不會被跳過', () => assert.equal(t.room.g.leader, 1)); });
+flow({ offMs: 60, sweepMs: 20, voteMs: 1e6 }, t => {
+  nominate(t); t.ph.forEach((p, i) => { if (i) p.do('vote', { v: 1 }); }); t.ph[1].do('card', { v: 1 }); t.ph[2].do('card', { v: 1 }); t.ph[3].off();
+  check('出任務的人斷線太久，算出成功', () => { assert.equal(t.room.g.quests.length, 1); assert.equal(t.room.g.quests[0].fails, 0); });
+});
+flow({ offMs: 60, sweepMs: 20 }, t => { const R = t.room.g.roles; t.room.phase = 'stab'; t.ph.forEach((p, i) => { if (A.SIDE[R[i]] === 'evil') p.off(); }); check('壞人全部離線時，刺殺也會有結果', () => { assert.equal(t.room.phase, 'over'); assert.equal(A.SIDE[R[t.room.g.res.hit]], 'good'); }); });
 process.on('unhandledRejection', e => { console.error(e); process.exit(1); });
 setTimeout(() => {
 later.forEach(f => f());
