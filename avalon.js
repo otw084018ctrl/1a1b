@@ -66,7 +66,7 @@ function belief(g, me) {
     if (saw.some(l => e.includes(l.who) === l.good)) return { e, w: 0 };
     let w = role === 'percival' && know.length === 2 && know.every(i => e.includes(i)) ? 0 : 1;
     for (const q of g.quests) { const k = q.team.filter(i => e.includes(i)).length; if (k < q.fails) return { e, w: 0 }; w *= q.fails ? .75 : Math.pow(.35, k); }
-    for (const h of g.hist) { const dirty = h.team.some(i => e.includes(i)); for (const i of e) { const y = h.v[i] === '1'; w *= dirty ? (y ? 1.25 : .75) : (y ? .85 : 1.15); } }
+    for (const h of g.hist) { const dirty = h.team.some(i => e.includes(i)); for (const i of e) { const y = h.v[i] !== '0'; w *= dirty ? (y ? 1.25 : .75) : (y ? .85 : 1.15); } }
     return { e, w };
   });
   const sum = all.reduce((a, x) => a + x.w, 0) || 1, risk = Array(g.n).fill(0);
@@ -83,7 +83,6 @@ function botTeam(g, me) {
 }
 function botVote(g, me) {
   const role = g.roles[me], know = knows(g.roles, me, g.seeOb);
-  if (g.leader === me) return 1;
   if (SIDE[role] === 'evil') return g.team.includes(me) || g.team.some(i => know.includes(i)) ? (chance(.85) ? 1 : 0) : chance(g.quests.length < 2 ? .5 : .25) ? 1 : 0;
   if (g.tries >= 4) return 1; // 最後一組再不過就輸了
   const b = belief(g, me), best = b.clean(lowest(b.risk.map((v, i) => (i === me ? -1 : v)), g.team.length)), now = b.clean(g.team);
@@ -100,7 +99,7 @@ function botCard(g, me) {
 // 刺客猜梅林：常常反對有壞人的隊伍、贊成乾淨隊伍的人最可疑
 function botStab(g) {
   const evil = g.roles.map(r => SIDE[r] === 'evil');
-  const x = g.roles.map((_, i) => (evil[i] ? -99 : g.hist.reduce((a, h) => a + ((h.v[i] === '1') === !h.team.some(j => evil[j]) ? 1 : -1), 0) + Math.random() * 6));
+  const x = g.roles.map((_, i) => (evil[i] ? -99 : g.hist.reduce((a, h) => a + ((h.v[i] !== '0') === !h.team.some(j => evil[j]) ? 1 : -1), 0) + Math.random() * 6));
   return x.indexOf(Math.max(...x));
 }
 
@@ -112,6 +111,7 @@ function create(opt = {}) {
   const HOST_MS = opt.hostMs || Number(env.AVALON_HOST_MS) || 30e3;        // 房主離線多久就換人當
   const IDLE_MS = opt.idleMs || 60 * 60e3;      // 房間全部人都離線多久就關掉
   const SNAP_MS = 6 * 3600e3;                   // 進度備份的有效時間
+  const NIGHT_MS = opt.nightMs || Number(env.AVALON_NIGHT_MS) || 15e3;     // 看身分的時間，到了就自動開始
   const MAX_ROOMS = 40, MAX_CONNS = 300, MAX_SPEC = 20;
   const secret = opt.key || env.AVALON_KEY || env.RENDER_SERVICE_ID || crypto.randomBytes(16).toString('hex');
   const key = crypto.createHash('sha256').update('avalon-snapshot|' + secret).digest();
@@ -181,7 +181,7 @@ function create(opt = {}) {
     room.g = {
       id: crypto.randomBytes(4).toString('hex'), n, roles, seeOb: room.set.seeOberon !== false,
       leader, round: 0, tries: 0, team: [], votes: [], cards: {}, ready: Array(n).fill(0),
-      quests: [], hist: [], lady: lady < 0 ? null : { h: lady, held: [lady], log: [] }, any: false, res: null,
+      due: Date.now() + NIGHT_MS, quests: [], hist: [], lady: lady < 0 ? null : { h: lady, held: [lady], log: [] }, any: false, res: null,
     };
     room.phase = 'night';
   }
@@ -191,8 +191,8 @@ function create(opt = {}) {
   function afterVote(room) {
     const g = room.g;
     if (g.votes.some(v => v === null)) return;
-    const yes = g.votes.filter(Boolean).length, ok = yes * 2 > g.n; // 平手算沒過
-    g.hist.push({ r: g.round, t: g.tries, l: g.leader, team: g.team.slice(), v: g.votes.join(''), ok: ok ? 1 : 0 });
+    const yes = g.votes.filter(v => v === 1).length, ok = yes * 2 > g.n - 1; // 隊長不投票；平手算沒過
+    g.hist.push({ r: g.round, t: g.tries, l: g.leader, team: g.team.slice(), v: g.votes.map(v => (v < 0 ? '-' : v)).join(''), ok: ok ? 1 : 0 });
     g.votes = [];
     if (ok) { room.phase = 'quest'; g.cards = {}; return; }
     g.tries++;
@@ -240,12 +240,14 @@ function create(opt = {}) {
     if (cid === room.host) v.claims = [...room.sp].filter(([c, s]) => s.want >= 0 && online(room, c)).map(([, s]) => ({ id: s.id, i: s.want, n: s.name }));
     if (me < 0) { const s = room.sp.get(cid); v.want = s ? s.want : -1; } else v.snap = seal(room);
     if (!g) return v;
-    const wait = waiting(room);
+    const wait = waiting(room), full = room.set.log || ph === 'over'; // 出任務的名單一定給。誰投贊成反對預設隱藏，只留桌上正翻開的那一次；結束後公開
+    const hist = full ? g.hist : g.hist.filter((h, i) => h.ok || i === g.hist.length - 1).map(h => (h === g.hist[g.hist.length - 1] && h.r === g.round ? h : { r: h.r, t: h.t, l: h.l, team: h.team, ok: h.ok }));
     Object.assign(v, {
       gid: g.id, leader: g.leader, round: g.round, tries: g.tries, teams: TEAM[g.n], team: g.team, wait,
-      quests: g.quests, hist: g.hist, res: g.res, seeOb: g.seeOb,
+      quests: g.quests.map(q => ({ n: q.team.length, fails: q.fails, ok: q.ok })), hist, res: g.res, seeOb: g.seeOb, log: !!full,
       lady: g.lady && { h: g.lady.h, held: g.lady.held, log: g.lady.log.map(x => ({ by: x.by, who: x.who })) },
     });
+    if (ph === 'night') { v.left = Math.max(0, g.due - Date.now()); v.of = NIGHT_MS; }
     if (ph === 'vote' && me >= 0) v.myVote = g.votes[me];
     if (ph === 'quest' && me >= 0) v.myCard = g.cards[me] === undefined ? null : g.cards[me];
     if (me >= 0) v.my = { role: g.roles[me], know: knows(g.roles, me, g.seeOb), saw: g.lady ? g.lady.log.filter(x => x.by === me).map(x => ({ who: x.who, good: x.good })) : [] };
@@ -264,7 +266,15 @@ function create(opt = {}) {
       for (const r of c.res) r.write(msg);
     }
   }
-  const changed = room => { bump(room); broadcast(room); wakeBots(room); };
+  const changed = room => { bump(room); broadcast(room); wakeBots(room); armNight(room); };
+  // 看身分倒數：時間到就開始，不等還沒按的人（身分之後隨時都能再看）
+  function armNight(room) {
+    if (room.phase !== 'night') { clearTimeout(room.nightT); room.nightT = null; return; }
+    if (room.nightT) return;
+    const g = room.g;
+    room.nightT = setTimeout(() => { room.nightT = null; if (rooms.get(room.code) !== room || room.g !== g || room.phase !== 'night') return; g.ready.fill(1); afterReady(room); changed(room); }, Math.max(3000 * Math.min(1, NIGHT_MS / 15e3), g.due - Date.now()));
+    if (room.nightT.unref) room.nightT.unref();
+  }
 
   // 電腦一次動一個，中間停一下，讓人看得清楚桌上發生什麼事。真人都離線時就停下來等
   function wakeBots(room) {
@@ -323,7 +333,7 @@ function create(opt = {}) {
     room.ps.splice(i, 1);
     if (!room.ps.some(p => !isBot(p.cid))) closeRoom(room); // 只剩電腦就關房間
   }
-  function closeRoom(room) { rooms.delete(room.code); clearTimeout(room.botT); for (const c of room.conns.values()) for (const r of c.res) r.end(ev('gone', {})); }
+  function closeRoom(room) { rooms.delete(room.code); clearTimeout(room.botT); clearTimeout(room.nightT); for (const cid of [...(room.voice || new Map()).keys()]) dropVoice(room, cid); for (const c of room.conns.values()) for (const r of c.res) r.end(ev('gone', {})); }
   const getRoom = b => rooms.get(String(b.room || '').toUpperCase());
 
   const open = {
@@ -348,7 +358,7 @@ function create(opt = {}) {
       if (rooms.size >= MAX_ROOMS) fail('現在房間太多了，晚點再開');
       const room = {
         code: newCode(), uid: crypto.randomBytes(6).toString('hex'), rev: 0, host: b.cid, size: 10,
-        set: { auto: true, evil: null, percival: true, morgana: true, mordred: true, oberon: true, lady: false, seeOberon: true },
+        set: { auto: true, evil: null, percival: true, morgana: true, mordred: true, oberon: true, lady: false, seeOberon: true, log: false },
         ps: [], phase: 'lobby', g: null, sp: new Map(), conns: new Map(), chat: [], chatId: 1, idleAt: Date.now(),
       };
       rooms.set(room.code, room);
@@ -398,10 +408,10 @@ function create(opt = {}) {
       if (g.leader !== me) fail('只有隊長可以提名');
       if (g.team.length !== need(g)) fail('這次要選 ' + need(g) + ' 人');
       g.team.sort((a, c) => a - c);
-      g.votes = Array(g.n).fill(null);
+      g.votes = Array(g.n).fill(null); g.votes[me] = -1; // -1：隊長，不投票
       room.phase = 'vote';
     },
-    vote(b, room, me) { phase(room, 'vote', '這次表決已經結束'); room.g.votes[me] = b.v ? 1 : 0; afterVote(room); },
+    vote(b, room, me) { phase(room, 'vote', '這次表決已經結束'); if (room.g.leader === me) fail('隊長不投票'); room.g.votes[me] = b.v ? 1 : 0; afterVote(room); },
     card(b, room, me) {
       phase(room, 'quest'); const g = room.g;
       if (!g.team.includes(me)) fail('你不在這次任務裡');
@@ -434,7 +444,7 @@ function create(opt = {}) {
       const s = room.set, k = b.k, n = room.size;
       if (k === 'size') { const v = Number(b.v); if (!(v >= MIN && v <= MAX && Number.isInteger(v))) fail('可以玩 2 到 11 人'); if (v < room.ps.length) fail('現在已經有 ' + room.ps.length + ' 人'); room.size = v; if (s.evil != null) s.evil = Math.min(s.evil, maxEvil(v)); return; }
       if (k === 'auto') { s.auto = true; s.evil = null; Object.assign(s, REC[n]); return; }
-      if (k === 'lady' || k === 'seeOberon') { s[k] = !!b.v; return; }
+      if (k === 'lady' || k === 'seeOberon' || k === 'log') { s[k] = !!b.v; return; }
       if (s.auto) { Object.assign(s, REC[n]); s.auto = false; s.evil = null; } // 第一次動手改，從建議配置開始
       if (k === 'evil') { const v = Number(b.v); if (!(v >= 1 && v <= maxEvil(n) && Number.isInteger(v))) fail(n + ' 人局的壞人是 1 到 ' + maxEvil(n) + ' 個'); s.evil = v; return; }
       if (['percival', 'morgana', 'mordred', 'oberon'].includes(k)) { s[k] = !!b.v; return; }
@@ -451,7 +461,7 @@ function create(opt = {}) {
       } while (b.all && room.ps.length < room.size);
     },
     swap(b, room) { phase(room, 'lobby'); const x = target(room, b.i), y = target(room, b.j); [room.ps[x], room.ps[y]] = [room.ps[y], room.ps[x]]; },
-    kick(b, room) { phase(room, 'lobby'); const i = target(room, b.i); if (room.ps[i].cid === room.host) fail('不能請自己離開'); const cid = room.ps[i].cid; removePlayer(room, i); const c = conn(room, cid); if (c) { for (const r of c.res) r.end(ev('gone', { kicked: true })); room.conns.delete(cid); } },
+    kick(b, room) { phase(room, 'lobby'); const i = target(room, b.i); if (room.ps[i].cid === room.host) fail('不能請自己離開'); const cid = room.ps[i].cid; dropVoice(room, cid); removePlayer(room, i); const c = conn(room, cid); if (c) { for (const r of c.res) r.end(ev('gone', { kicked: true })); room.conns.delete(cid); } },
     host(b, room) { const c = room.ps[target(room, b.i)].cid; if (isBot(c)) fail('電腦不能當房主'); room.host = c; },
     // 在等的人都離線時，讓遊戲繼續
     skip(b, room) {
@@ -468,7 +478,7 @@ function create(opt = {}) {
     grant(b, room) {
       for (const [cid, s] of room.sp) if (s.id === b.id && s.want >= 0) {
         if (online(room, room.ps[s.want].cid)) fail('原本的手機又上線了');
-        room.ps[s.want].cid = cid; room.sp.delete(cid);
+        dropVoice(room, room.ps[s.want].cid); room.ps[s.want].cid = cid; room.sp.delete(cid);
         return;
       }
       fail('他已經離開了');
@@ -510,6 +520,7 @@ function create(opt = {}) {
       if (me < 0) room.sp.delete(b.cid);
       else if (room.phase === 'lobby') removePlayer(room, me);
       else { room.ps[me].left = true; if (room.host === b.cid) passHost(room); }
+      dropVoice(room, b.cid);
       const c = conn(room, b.cid);
       if (c) { for (const r of c.res) r.end(); c.res.clear(); c.offAt = 0; if (me < 0 || room.phase === 'lobby') room.conns.delete(b.cid); }
       if (rooms.has(room.code)) changed(room);
@@ -544,7 +555,7 @@ function create(opt = {}) {
     c.res.add(res); c.seen = Date.now();
     const i = seatOf(room, cid); if (i >= 0) delete room.ps[i].left;
     res.write(ev('chat', { all: room.chat.filter(m => canRead(room, cid, m)).slice(-80) }));
-    broadcast(room); wakeBots(room);
+    broadcast(room); wakeBots(room); armNight(room);
     const ping = setInterval(() => res.write(': ping\n\n'), 20000);
     req.on('close', () => {
       clearInterval(ping);
@@ -552,6 +563,58 @@ function create(opt = {}) {
       if (!c.res.size) { c.offAt = Date.now(); if (![...room.conns.values()].some(x => x.res.size)) room.idleAt = Date.now(); }
     });
   }
+  // ---------- 語音 ----------
+  // 按住說話：聲音由伺服器轉給同房間的人，任何網路都連得到。這裡自己處理 WebSocket，不用裝套件。
+  // 送給手機：[1, 盾牌, 聲音…] 有人在講；[0, 盾牌] 講完了；[3] 太多人同時講
+  const MAX_TALK = 4, FRAME = 324;
+  const wsPack = (op, data) => { const n = data.length, h = n < 126 ? Buffer.from([128 | op, n]) : Buffer.from([128 | op, 126, n >> 8, n & 255]); return Buffer.concat([h, data]); };
+  const evilAt = (room, i) => i >= 0 && SIDE[room.g.roles[i]] === 'evil';
+  // 和聊天室一樣：刺殺階段壞人的討論只有壞人聽得到
+  const hears = (room, from, cid) => room.phase !== 'stab' || !evilAt(room, from) || evilAt(room, seatOf(room, cid));
+  function relay(room, from, cid, data) {
+    const msg = wsPack(2, data);
+    for (const [c, v] of room.voice) if (c !== cid && hears(room, from, c) && v.sock.writableLength < 65536) v.sock.write(msg); // 網路塞住的人先跳過，不拖累別人
+  }
+  function hush(room, cid) { if (!room.air || !room.air.delete(cid)) return; const i = seatOf(room, cid); if (i >= 0) relay(room, i, cid, Buffer.from([0, room.ps[i].sh])); }
+  function dropVoice(room, cid) { const v = room.voice && room.voice.get(cid); if (!v) return; hush(room, cid); room.voice.delete(cid); clearInterval(v.beat); v.sock.destroy(); }
+  function onAudio(room, cid, v, data) {
+    const i = seatOf(room, cid), now = Date.now(); if (i < 0 || data.length !== FRAME) return;
+    if (now - v.t0 > 1000) { v.t0 = now; v.n = 0; } if (++v.n > 40) return;
+    const air = room.air || (room.air = new Map());
+    for (const [c, t] of air) if (now - t > 1500) hush(room, c);
+    if (!air.has(cid) && air.size >= MAX_TALK) { if (now - (v.no || 0) > 1000) { v.no = now; v.sock.write(wsPack(2, Buffer.from([3]))); } return; }
+    air.set(cid, now);
+    relay(room, i, cid, Buffer.concat([Buffer.from([1, room.ps[i].sh]), data]));
+  }
+  function voice(req, sock, head, cid, code) {
+    const room = getRoom({ room: code }), k = req.headers['sec-websocket-key'];
+    let total = 0; for (const r of rooms.values()) total += r.voice ? r.voice.size : 0;
+    sock.on('error', () => {});
+    if (!room || !k || !okCid(cid) || (seatOf(room, cid) < 0 && !room.sp.has(cid)) || total >= MAX_CONNS) return sock.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(k + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n');
+    if (sock.setNoDelay) sock.setNoDelay(true); if (sock.setTimeout) sock.setTimeout(0);
+    if (!room.voice) room.voice = new Map();
+    dropVoice(room, cid);
+    const v = { sock, t0: 0, n: 0, seen: Date.now() }; room.voice.set(cid, v);
+    const bye = () => { if (room.voice.get(cid) === v) dropVoice(room, cid); else { clearInterval(v.beat); sock.destroy(); } };
+    v.beat = setInterval(() => { if (Date.now() - v.seen > 70000) return bye(); sock.write(wsPack(9, Buffer.alloc(0))); }, 25000); v.beat.unref();
+    let buf = Buffer.alloc(0);
+    const read = d => {
+      v.seen = Date.now(); buf = buf.length ? Buffer.concat([buf, d]) : d;
+      while (buf.length >= 6) {
+        const op = buf[0] & 15; let n = buf[1] & 127, at = 2;
+        if (n === 126) { if (buf.length < 8) return; n = buf.readUInt16BE(2); at = 4; }
+        if (!(buf[0] & 128) || !(buf[1] & 128) || n > 1024) return bye(); // 只收自己網頁會送的小封包
+        if (buf.length < at + 4 + n) return;
+        const mask = buf.subarray(at, at + 4), data = Buffer.from(buf.subarray(at + 4, at + 4 + n)); for (let i = 0; i < n; i++) data[i] ^= mask[i & 3];
+        buf = buf.subarray(at + 4 + n);
+        if (op === 8) return bye(); if (op === 9) sock.write(wsPack(10, data.subarray(0, 125)));
+        if (op === 2) onAudio(room, cid, v, data); else if (op === 1) hush(room, cid);
+      }
+    };
+    sock.on('data', read); sock.on('close', bye); if (head && head.length) read(head);
+  }
+
   const sweeper = setInterval(() => {
     for (const room of [...rooms.values()]) {
       if (![...room.conns.values()].some(x => x.res.size) && Date.now() - room.idleAt > IDLE_MS) { closeRoom(room); continue; }
@@ -559,12 +622,13 @@ function create(opt = {}) {
       if (room.phase === 'lobby') for (let i = room.ps.length - 1; i >= 0 && rooms.has(room.code); i--) if (offFor(room, room.ps[i].cid) > DROP_MS && room.ps.some((p, j) => j !== i && !isBot(p.cid))) { room.conns.delete(room.ps[i].cid); removePlayer(room, i); touched = true; }
       if (offFor(room, room.host) > HOST_MS && room.ps.some(p => p.cid !== room.host && !isBot(p.cid) && online(room, p.cid))) { passHost(room); touched = true; }
       for (const [cid] of room.sp) if (offFor(room, cid) > DROP_MS) { room.sp.delete(cid); room.conns.delete(cid); touched = true; }
+      if (room.air) for (const [c, t] of room.air) if (Date.now() - t > 1500) hush(room, c);
       if (touched) changed(room); else if (sig(room) !== room.sig) broadcast(room);
     }
   }, opt.sweepMs || Number(env.AVALON_SWEEP_MS) || 2000);
   sweeper.unref();
 
-  return { handle, connect, view, rooms, stop: () => { clearInterval(sweeper); for (const r of rooms.values()) clearTimeout(r.botT); } };
+  return { handle, connect, voice, view, rooms, stop: () => { clearInterval(sweeper); for (const r of rooms.values()) { clearTimeout(r.botT); clearTimeout(r.nightT); } } };
 }
 
 module.exports = { create, botTeam, botVote, botCard, botStab, plan, knows, SIDE, TEAM, EVIL, REC, MIN, MAX, maxEvil, twoFails };

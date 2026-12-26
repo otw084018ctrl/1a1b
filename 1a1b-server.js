@@ -34,6 +34,8 @@ const AVALON = {};
 for (const [url, file, type, cache] of [
   ['/avalon', 'page.html', 'text/html; charset=utf-8', 'no-store'],
   ['/avalon/app.js', 'app.js', 'text/javascript; charset=utf-8', 'no-cache'],
+  ['/avalon/voice.js', 'voice.js', 'text/javascript; charset=utf-8', 'no-cache'],
+  ['/avalon/voice-worklet.js', 'voice-worklet.js', 'text/javascript; charset=utf-8', 'no-cache'],
   ['/avalon/style.css', 'style.css', 'text/css; charset=utf-8', 'no-cache'],
   ['/avalon/title.woff2', 'title.woff2', 'font/woff2', 'public, max-age=604800'],
   ['/avalon/num.woff2', 'num.woff2', 'font/woff2', 'public, max-age=604800'],
@@ -693,6 +695,9 @@ http.createServer(async (req, res) => {
   }
 
   res.writeHead(404); res.end();
+}).on('upgrade', (req, sock, head) => { // 阿瓦隆的語音
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/avalon/voice') avalon.voice(req, sock, head, url.searchParams.get('cid'), url.searchParams.get('room')); else sock.destroy();
 }).on('error', e => {
   if (e.code === 'EADDRINUSE') {
     console.log('\n  [!] ' + PORT + ' 埠已經被佔用，通常是舊的遊戲伺服器還開著。');

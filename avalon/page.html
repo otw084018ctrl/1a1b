@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/avalon/style.css">
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs">
+  <radialGradient id="spark"><stop stop-color="#fff6d8"/><stop offset=".35" stop-color="#ffb84a" stop-opacity=".85"/><stop offset="1" stop-color="#ff8a1e" stop-opacity="0"/></radialGradient>
   <radialGradient id="sheen"><stop offset=".3" stop-color="#8a5a1c" stop-opacity=".25"/><stop offset=".62" stop-color="#a86c22" stop-opacity=".75"/><stop offset="1" stop-color="#5a3308" stop-opacity="0"/></radialGradient>
   <linearGradient id="gBrass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fbe9b6"/><stop offset=".5" stop-color="#dcae55"/><stop offset="1" stop-color="#b5802d"/></linearGradient>
   <linearGradient id="gGood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4b9be0"/><stop offset="1" stop-color="#164a7e"/></linearGradient>
@@ -20,6 +21,9 @@
   <symbol id="sx" viewBox="0 0 40 46"><path d="M2 2H38V22C38 33 30 40.500 20 44.500 10 40.500 2 33 2 22Z" fill="#0b0f0d" fill-opacity=".45" stroke="currentColor" stroke-width="1.500" stroke-dasharray="3.500 3.500"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12C5 6.500 8.300 4.500 12 4.500S19 6.500 22 12C19 17.500 15.700 19.500 12 19.500S5 17.500 2 12Z" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.300" fill="currentColor"/></symbol>
   <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3H19V17.500M6 3A2.500 2.500 0 0 0 3.500 5.500V8H8.500V5.500A2.500 2.500 0 0 0 6 3ZM8.500 8V18.500A2.500 2.500 0 0 0 11 21H19A2.500 2.500 0 0 0 21.500 18.500V17.500H13.500V18.500A2.500 2.500 0 0 1 11 21M12 7.500H16M12 11.500H16" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-rule" viewBox="0 0 24 24"><path d="M12 6C10 4.300 7 3.700 3 4V18.500C7 18.200 10 18.800 12 20.500 14 18.800 17 18.200 21 18.500V4C17 3.700 14 4.300 12 6ZM12 6V20" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><path d="M3 9.500V14.500H6.500L11.500 19V5L6.500 9.500Z" fill="currentColor" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/><path d="M15 9A4.200 4.200 0 0 1 15 15M17.800 6.200A8.200 8.200 0 0 1 17.800 17.800" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9.500V14.500H6.500L11.500 19V5L6.500 9.500Z" fill="currentColor" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/><path d="M15.500 9.500 20.500 14.500M20.500 9.500 15.500 14.500" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4.500H20A1.500 1.500 0 0 1 21.500 6V15.500A1.500 1.500 0 0 1 20 17H12L7 21V17H4A1.500 1.500 0 0 1 2.500 15.500V6A1.500 1.500 0 0 1 4 4.500ZM7.500 9H16.500M7.500 12.500H13" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   <!-- 角色徽記（自己畫的） -->
   <symbol id="e-merlin" viewBox="0 0 24 24"><path d="M13.500 .8C15 2.500 14.600 4 14 5L18.600 16.200C14.500 17.700 9.500 17.700 5.400 16.200L10.300 4C11 2.300 12 1.300 13.500 .8ZM12 8.200 11.100 10.600 8.700 11.500 11.100 12.400 12 14.800 12.900 12.400 15.300 11.500 12.900 10.600Z" fill="currentColor" fill-rule="evenodd"/><path d="M4.500 17.600C9 19.500 15 19.500 19.500 17.600 21.500 18.200 23 19.100 23 20 23 22 18 23.300 12 23.300S1 22 1 20C1 19.100 2.500 18.200 4.500 17.600Z" fill="currentColor"/></symbol>
@@ -38,7 +42,7 @@
     <a class="tx" id="backA" href="/">← 所有遊戲</a>
     <button type="button" class="tx hide" id="leaveBtn">離開</button>
     <b id="barT"></b>
-    <div class="r"><button type="button" class="tx hide" id="menuBtn">房主</button><button type="button" class="tx" id="ruleBtn">規則</button></div>
+    <div class="r"><button type="button" class="tx hide" id="menuBtn">房主</button><button type="button" class="tx" id="ruleBtn">規則</button><button type="button" class="tx ic hide" id="spkBtn" aria-pressed="true" aria-label="聽大家說話"><svg aria-hidden="true"><use href="#i-spk"/></svg></button></div>
   </header>
   <div class="lost hide" id="lost">連線中斷，重新連線中…</div>
 
@@ -51,9 +55,11 @@
     <div id="mid"><div class="table" id="mainT"></div><div class="conf" id="conf"></div></div>
     <footer class="dock"><p class="err hide" id="err" role="alert"></p><div id="dock"></div></footer>
     <nav class="tools" id="tools">
-      <button type="button" data-hold id="idBtn"><svg aria-hidden="true"><use href="#i-eye"/></svg>按住看身分</button>
-      <button type="button" id="logBtn"><svg aria-hidden="true"><use href="#i-log"/></svg>投票紀錄</button>
-      <button type="button" id="chatBtn">聊天</button>
+      <button type="button" data-hold id="idBtn"><svg aria-hidden="true"><use href="#i-eye"/></svg><span>按住看身分</span></button>
+      <button type="button" id="logBtn"><svg aria-hidden="true"><use href="#i-log"/></svg><span>任務紀錄</span></button>
+      <button type="button" id="micBtn" class="mic"><b class="wv"></b><img src="/avalon/a/mic.webp?v=1" alt="" draggable="false"><span id="micT">按住說話</span></button>
+      <button type="button" id="chatBtn"></button>
+      <button type="button" id="ruleT"><svg aria-hidden="true"><use href="#i-rule"/></svg><span>規則</span></button>
     </nav>
   </section>
 
@@ -67,5 +73,6 @@
   <div class="idv" id="idv"></div>
   <div id="live" aria-live="polite"></div>
 </div>
+<script src="/avalon/voice.js"></script>
 <script src="/avalon/app.js"></script>
 </body></html>

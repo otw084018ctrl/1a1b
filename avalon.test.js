@@ -36,7 +36,7 @@ function run(t, opt = {}) {
     const g = room.g; if (opt.each) opt.each(t);
     if (room.phase === 'night') ph.forEach(p => { if (room.phase === 'night') p.do('ready'); });
     else if (room.phase === 'team') { const L = ph[g.leader], k = A.TEAM[g.n][g.round], s = [...Array(g.n).keys()].sort(() => Math.random() - .5).slice(0, k); (opt.team ? opt.team(g, k) : s).forEach(i => L.do('pick', { i })); L.do('propose'); }
-    else if (room.phase === 'vote') { const h = g.hist.length; ph.forEach((p, i) => { if (room.phase === 'vote' && g.hist.length === h) p.do('vote', { v: opt.vote ? opt.vote(i, g) : rnd(5) > 1 }); }); }
+    else if (room.phase === 'vote') { const h = g.hist.length; ph.forEach((p, i) => { if (i !== g.leader && room.phase === 'vote' && g.hist.length === h) p.do('vote', { v: opt.vote ? opt.vote(i, g) : rnd(5) > 1 }); }); }
     else if (room.phase === 'quest') g.team.slice().forEach(i => { ph[i].do('card', { v: A.SIDE[R()[i]] === 'good' ? 1 : opt.card ? opt.card(i, g) : rnd(2) }); });
     else if (room.phase === 'lady') { const c = R().map((_, i) => i).filter(i => !g.lady.held.includes(i)); ph[g.lady.h].do('lady', { i: c[rnd(c.length)] }); }
     else if (room.phase === 'stab') { const c = R().map((_, i) => i).filter(i => A.SIDE[R()[i]] === 'good'); ph[R().indexOf('assassin')].do('stab', { i: opt.stab ? opt.stab(R()) : c[rnd(c.length)] }); }
@@ -77,6 +77,7 @@ ok('任何人的手機在遊戲中都收不到別人的身分', () => {
       S.my.saw.forEach(x => assert.ok(g.lady.log.some(l => l.by === i && l.who === x.who && l.good === x.good)));
       if (room.phase === 'stab') S.roles.forEach((r, j) => assert.equal(r, A.SIDE[g.roles[j]] === 'evil' ? g.roles[j] : null));
       else assert.equal(S.roles, undefined);
+      assert.equal(S.log, false); S.quests.forEach((q, r) => assert.deepEqual(S.hist.find(h => h.r === r && h.ok).team, g.hist.find(h => h.r === r && h.ok).team)); assert.ok(S.hist.every(h => h.v === undefined || h.r === S.round)); assert.ok(S.hist.filter(h => h.v !== undefined).length <= 1); // 名單一定有，誰投什麼預設隱藏
       delete S.my; delete S.roles; delete S.plan; delete S.set; delete S.snap;
       assert.ok(!/merlin|percival|loyal|assassin|morgana|mordred|oberon|minion|"good"|c{20}/.test(JSON.stringify(S)), '洩漏：' + JSON.stringify(S));
       if (room.phase === 'vote') assert.equal(S.votes, undefined);
@@ -95,17 +96,18 @@ ok('隨機玩 600 局都能正常結束，勝負原因正確', () => {
     if (g.res.why === 'merlin') assert.ok(won === 3 && g.res.win === 'evil' && g.roles[g.res.hit] === 'merlin');
     if (g.res.why === 'missed') assert.ok(won === 3 && g.res.win === 'good' && g.roles[g.res.hit] !== 'merlin');
     g.quests.forEach((q, r) => { assert.equal(q.team.length, A.TEAM[n][r]); assert.equal(!!q.ok, q.fails < (n >= 7 && r === 3 ? 2 : 1)); });
-    g.hist.forEach(h => assert.equal(!!h.ok, [...h.v].filter(x => x === '1').length * 2 > n));
+    g.hist.forEach(h => { assert.equal(!!h.ok, [...h.v].filter(x => x === '1').length * 2 > n - 1); assert.equal(h.v[h.l], '-'); assert.equal(h.v.split('-').length, 2); });
     if (g.lady) assert.equal(new Set(g.lady.held).size, g.lady.held.length);
     t.game.stop();
   }
   assert.ok(why.quests && why.merlin && why.missed, JSON.stringify(why));
 });
-ok('平手算沒過；連續 5 次沒過邪惡方獲勝，隊長照順序輪', () => {
-  const t = table(10); const leaders = [];
-  const g = run(t, { vote: i => i < 5, each: ({ room }) => { if (room.phase === 'team') leaders.push(room.g.leader); } });
+ok('隊長不投票；平手算沒過；連續 5 次沒過邪惡方獲勝，隊長照順序輪', () => {
+  const t = table(9); const leaders = [];
+  const g = run(t, { vote: (i, g) => (i - g.leader + 9) % 9 <= 4, // 8 個人投，4 比 4
+    each: ({ room }) => { if (room.phase === 'team') leaders.push(room.g.leader); } });
   assert.deepEqual([g.res.win, g.res.why, g.hist.length], ['evil', 'rejects', 5]);
-  leaders.forEach((l, i) => { if (i) assert.equal(l, (leaders[i - 1] + 1) % 10); });
+  leaders.forEach((l, i) => { if (i) assert.equal(l, (leaders[i - 1] + 1) % 9); });
 });
 ok('10 人局第 4 次任務，1 張失敗仍算成功', () => {
   const t = table(10); let seen = 0;
@@ -132,8 +134,8 @@ ok('不能做的事都會被擋下來', () => {
   ph.forEach(p => p.do('ready')); const g = room.g, L = ph[g.leader], other = ph[(g.leader + 1) % 10];
   assert.throws(() => other.do('pick', { i: 0 }), /隊長/); assert.throws(() => L.do('propose'), /要選 3 人/);
   [0, 1, 2].forEach(i => L.do('pick', { i })); assert.throws(() => L.do('pick', { i: 3 }), /已經選滿/);
-  L.do('propose'); ph[0].do('vote', { v: 0 }); ph[0].do('vote', { v: 1 }); assert.equal(g.votes[0], 1); // 投完前可以改
-  ph.slice(1).forEach(p => p.do('vote', { v: 1 })); assert.throws(() => ph[3].do('card', { v: 1 }), /不在這次任務/);
+  L.do('propose'); assert.throws(() => L.do('vote', { v: 1 }), /隊長不投票/); assert.ok(!L.S.wait.includes(g.leader)); const o = (g.leader + 1) % 10; ph[o].do('vote', { v: 0 }); ph[o].do('vote', { v: 1 }); assert.equal(g.votes[o], 1); // 投完前可以改
+  ph.forEach((p, i) => { if (i !== g.leader && i !== o) p.do('vote', { v: 1 }); }); assert.throws(() => ph[3].do('card', { v: 1 }), /不在這次任務/);
   const gd = [0, 1, 2].find(i => A.SIDE[g.roles[i]] === 'good'); if (gd !== undefined) assert.throws(() => ph[gd].do('card', { v: 0 }), /好人只能出成功/);
   assert.throws(() => t.game.handle({ a: 'vote', cid: cidOf(99), room: t.code, v: 1 }), /不在這個房間/);
 });
@@ -162,7 +164,7 @@ ok('刺殺階段壞人的聊天只有壞人看得到', () => {
 });
 ok('主機重開後可以從手機帶回整局，備份解不開也看不到內容', () => {
   const t = table(11, { lady: 1 }), { ph, room } = t; let snap, at;
-  run(t, { vote: (i, g) => g.tries === 4 || i < 5, card: () => rnd(2), each: ({ room }) => { if (room.phase === 'vote' && room.g.round >= 1) { ph[0].do('vote', { v: 1 }); snap = ph[4].S.snap; at = JSON.stringify(room.g); } } });
+  run(t, { vote: (i, g) => g.tries === 4 || i < 4, card: () => rnd(2), each: ({ room }) => { if (room.phase === 'vote' && room.g.round >= 1 && room.g.leader) { ph[0].do('vote', { v: 1 }); snap = ph[4].S.snap; at = JSON.stringify(room.g); } } });
   assert.ok(ph[0].S.snap.length < 8000, '備份太大 ' + ph[0].S.snap.length);
   assert.ok(!Buffer.from(snap, 'base64').toString('latin1').includes('merlin'));
   const g2 = A.create({ key: 'test', sweepMs: 1e6 }); assert.equal(g2.handle({ a: 'look', cid: cidOf(4), room: t.code }).exists, false);
@@ -199,7 +201,7 @@ ok('電腦的決定都合法，好人勝率合理（各人數共 3000 局）', (
     const g = { n, roles, seeOb: true, leader: rnd(n), round: 0, tries: 0, team: [], quests: [], hist: [], lady: null }; let res = '';
     while (!res) {
       g.team = A.botTeam(g, g.leader); assert.equal(new Set(g.team).size, A.TEAM[n][g.round]);
-      const v = roles.map((_, i) => A.botVote(g, i)); v.forEach(x => assert.ok(x === 0 || x === 1)); const pass = v.filter(Boolean).length * 2 > n; g.hist.push({ team: g.team, v: v.join('') });
+      const v = roles.map((_, i) => (i === g.leader ? '-' : A.botVote(g, i))); v.forEach(x => assert.ok(x === 0 || x === 1 || x === '-')); const pass = v.filter(x => x === 1).length * 2 > n - 1; g.hist.push({ team: g.team, v: v.join('') });
       if (pass) { const c = g.team.map(i => { const x = A.botCard(g, i); assert.ok(x === 1 || A.SIDE[roles[i]] === 'evil'); return x; }), fails = c.filter(x => !x).length; g.quests.push({ team: g.team, fails, ok: fails < (A.twoFails(n, g.round) ? 2 : 1) ? 1 : 0 }); g.round++; g.tries = 0; } else if (++g.tries >= 5) res = 'rejects';
       g.leader = (g.leader + 1) % n; const w = g.quests.filter(q => q.ok).length; if (w === 3) { const t = A.botStab(g); assert.equal(A.SIDE[roles[t]], 'good'); res = roles[t] === 'merlin' ? 'merlin' : 'missed'; } else if (g.quests.length - w === 3) res = 'quests';
     }
@@ -215,8 +217,39 @@ ok('電腦當隊長選到一半，主機重開後會接著選完', () => {
     phone(g2, cidOf(0), t.code); later.push(() => { assert.equal(r2.g.hist.length + (r2.phase === 'vote' ? 1 : 0) > 0, true); g2.stop(); });
   }
 });
+ok('投票紀錄：預設隱藏，房主打開才送出，結束後公開', () => {
+  const a = table(5), g = run(a, { vote: (i, g) => g.tries > 0 }); assert.equal(a.ph[1].S.hist.length, g.hist.length); assert.equal(a.ph[1].S.log, true);
+  const b = table(5, { log: 1 }); let most = 0; run(b, { vote: (i, g) => g.tries > 0, each: ({ ph }) => { most = Math.max(most, ph[1].S.hist.length); } }); assert.ok(most > 2);
+});
+{
+  const t = table(5, {}, { nightMs: 60 }); t.ph[0].do('start'); assert.equal(t.room.phase, 'night'); assert.ok(t.ph[0].S.left > 0 && t.ph[0].S.left <= 60);
+  later.push(() => { assert.equal(t.room.phase, 'team'); count++; console.log('  ✓ 看身分倒數到了就自動開始'); });
+}
+// 語音：開一個真的伺服器，用真的 WebSocket 連
+if (typeof WebSocket !== 'undefined') {
+  const t = table(10, {}, { nightMs: 1e6 }), { game, code, ph, room } = t; let boxes = [];
+  const srv = require('http').createServer().on('upgrade', (q, s, h) => { const u = new URL(q.url, 'http://x'); game.voice(q, s, h, u.searchParams.get('cid'), u.searchParams.get('room')); }).listen(0, async () => {
+    const open = cid => new Promise(r => { const w = new WebSocket(`ws://127.0.0.1:${srv.address().port}/?cid=${cid}&room=${code}`), box = { w, got: [] }; w.binaryType = 'arraybuffer'; w.onmessage = e => box.got.push([...new Uint8Array(e.data)]); w.onopen = () => r(box); w.onerror = () => r(null); });
+    const nap = ms => new Promise(r => setTimeout(r, ms)), frame = b => new Uint8Array(324).fill(b);
+    game.handle({ a: 'join', cid: cidOf(70), room: code, name: '觀眾' }); phone(game, cidOf(70), code);
+    boxes = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 70].map(i => open(cidOf(i)))); const clear = () => boxes.forEach(b => { b.got = []; });
+    assert.equal(await open(cidOf(99)), null); // 不在房間裡的人連不上
+    boxes[2].w.send(frame(7)); boxes[2].w.send('off'); await nap(60);
+    boxes.forEach((b, i) => { if (i === 2) return assert.equal(b.got.length, 0); assert.equal(b.got.length, 2); assert.deepEqual(b.got[0].slice(0, 3), [1, room.ps[2].sh, 7]); assert.equal(b.got[0].length, 326); assert.deepEqual(b.got[1], [0, room.ps[2].sh]); });
+    clear(); boxes[10].w.send(frame(9)); boxes[1].w.send(new Uint8Array(50)); await nap(60); assert.ok(boxes.every(b => !b.got.length)); // 旁觀的人不能講、格式不對不轉
+    for (const i of [0, 1, 2, 3, 4]) { boxes[i].w.send(frame(i)); await nap(15); } await nap(40); assert.deepEqual(boxes[4].got.pop(), [3]); assert.equal(boxes[9].got.length, 4); [0, 1, 2, 3].forEach(i => boxes[i].w.send('off')); await nap(40);
+    ph[0].do('start'); room.phase = 'stab'; const R = room.g.roles, e = R.indexOf('oberon'), g = R.indexOf('loyal'); clear();
+    boxes[e].w.send(frame(5)); await nap(60); boxes.forEach((b, i) => assert.equal(b.got.length, i !== e && A.SIDE[R[i]] === 'evil' ? 1 : 0)); // 壞人的聲音只給壞人
+    clear(); boxes[g].w.send(frame(6)); await nap(60); boxes.forEach((b, i) => assert.equal(b.got.length, i === g ? 0 : 1));
+    boxes[3].w.send(new Uint8Array(3000)); await nap(60); assert.equal(room.voice.has(cidOf(3)), false); // 太大的封包直接斷線
+    clear(); boxes[g].w.close(); await nap(60); assert.equal(room.voice.has(cidOf(g)), false); assert.ok(boxes[e].got.some(x => x[0] === 0)); // 斷線等於講完
+    count++; console.log('  ✓ 語音：同房間聽得到、觀眾不能講、最多 4 人同時講、刺殺時壞人的聲音只給壞人'); srv.done = true;
+  });
+  later.push(() => assert.ok(srv.done, '語音測試沒跑完'));
+}
+process.on('unhandledRejection', e => { console.error(e); process.exit(1); });
 setTimeout(() => {
 later.forEach(f => f());
 console.log('\n' + count + ' 項全部通過');
 process.exit(0); // 假手機的連線不會自己關掉
-}, 400);
+}, 1500);
