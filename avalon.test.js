@@ -241,7 +241,7 @@ if (typeof WebSocket !== 'undefined') {
     ph[0].do('start'); room.phase = 'stab'; const R = room.g.roles, e = R.indexOf('oberon'), g = R.indexOf('loyal'); clear();
     boxes[e].w.send(frame(5)); await nap(60); boxes.forEach((b, i) => assert.equal(b.got.length, i !== e && A.SIDE[R[i]] === 'evil' ? 1 : 0)); // 壞人的聲音只給壞人
     clear(); boxes[g].w.send(frame(6)); await nap(60); boxes.forEach((b, i) => assert.equal(b.got.length, i === g ? 0 : 1));
-    boxes[3].w.send(new Uint8Array(3000)); await nap(60); assert.equal(room.voice.has(cidOf(3)), false); // 太大的封包直接斷線
+    const z = [0, 1, 2, 3].find(i => i !== e && i !== g); boxes[z].w.send(new Uint8Array(3000)); await nap(60); assert.equal(room.voice.has(cidOf(z)), false); // 太大的封包直接斷線（挑一個後面用不到的人）
     clear(); boxes[g].w.close(); await nap(60); assert.equal(room.voice.has(cidOf(g)), false); assert.ok(boxes[e].got.some(x => x[0] === 0)); // 斷線等於講完
     count++; console.log('  ✓ 語音：同房間聽得到、觀眾不能講、最多 4 人同時講、刺殺時壞人的聲音只給壞人'); srv.done = true;
   });
