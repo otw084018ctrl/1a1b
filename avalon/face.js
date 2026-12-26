@@ -29,12 +29,17 @@ const Face = (() => {
   // ---------- 我的照片：只留在自己的手機 ----------
   let mine = null, homeUrl = '', sending = false, next = 0;
   const my = () => (mine === null ? (mine = LS.get('av-face') || '') : mine);
-  async function keep(d) { mine = d; if (d) LS.set('av-face', d); else LS.del('av-face'); await dress(); next = 0; if (S && S.me >= 0) { if (d) upload(); else api('face', { b: '' }).catch(() => fail('照片還沒拿掉，再試一次')); } }
+  async function keep(d) { mine = d; told = ''; LS.set('av-face-id', d ? '' : 'none'); if (d) LS.set('av-face', d); else LS.del('av-face'); await dress(); next = 0; if (S && S.me >= 0) { if (d) upload(); else api('face', { b: '' }).catch(() => fail('照片還沒拿掉，再試一次')); } }
   async function dress() { const old = homeUrl; try { homeUrl = my() ? await forge(my()) : ''; } catch (e) { homeUrl = ''; } if (!S && el('homeIn').__h) renderHome(); if (old) URL.revokeObjectURL(old); }
+  let told = ''; // 傳不上去只提醒一次，不要一直跳
   async function upload() {
-    if (sending || !my()) return; sending = true; let d;
-    for (let n = 0; n < 4 && my() && room; n++) { d = my(); try { await api('face', { b: d.split(',')[1] }); if (my() === d) break; n = 0; } catch (e) { next = Date.now() + 15000; } await nap(1500); }
-    sending = false;
+    if (sending || !my()) return; sending = true; let bad = '';
+    for (let n = 0; n < 5 && my() && room; n++) {
+      const d = my(), at = room;
+      try { const j = await api('face', { b: d.split(',')[1] }); bad = ''; if (my() === d && room === at) { LS.set('av-face-id', j.id); break; } } catch (e) { bad = e.message; if (S && S.me < 0) break; }
+      await nap(1500);
+    }
+    if (bad) { next = Date.now() + 15000; if (told !== my() && room) { told = my(); fail('頭像沒傳上去：' + bad); } } sending = false;
   }
 
   // ---------- 同桌的照片 ----------
@@ -42,7 +47,10 @@ const Face = (() => {
   const drop = k => { const o = got.get(k); got.delete(k); if (o && o.url) URL.revokeObjectURL(o.url); };
   function sync(s) {
     const me = s.me >= 0 ? s.ps[s.me] : null;
-    if (me && !me.f && my() && !sending && Date.now() > next) upload(); // 剛入座，或主機重開過
+    if (me && !sending && Date.now() > next) { // 剛入座、主機重開過，或在外面換過照片：桌上的和手機裡的不一樣就補送
+      if (my() ? !me.f || me.f !== LS.get('av-face-id') : false) upload();
+      else if (!my() && me.f && LS.get('av-face-id') === 'none') { next = Date.now() + 5000; api('face', { b: '' }).catch(() => {}); }
+    }
     const want = new Map(s.ps.filter(p => p.f).map(p => [p.sh, p.f]));
     for (const k of [...got.keys()]) if (!want.has(k)) drop(k);
     for (const [k, id] of want) if (!got.has(k) || got.get(k).id !== id) take(k, id, 0);
@@ -101,9 +109,17 @@ const Face = (() => {
     fl.classList.remove('v');
   }
   async function pick(f) { if (!f) return; const u = URL.createObjectURL(f), me = run; try { const im = await load(u); if (me === run) freeze(im, im.naturalWidth, im.naturalHeight, false); } catch (e) { fail('這張照片打不開，換一張試試'); } URL.revokeObjectURL(u); }
+  // iPhone 會在照片前面加拍攝資訊，送出去之前先拿掉
+  function lean(d) {
+    try {
+      const b = atob(d.split(',')[1]), w = i => (b.charCodeAt(i) << 8) | b.charCodeAt(i + 1); let out = b.slice(0, 2), i = 2;
+      while (i + 4 < b.length && b.charCodeAt(i) === 0xff && b.charCodeAt(i + 1) !== 0xda) { const m = b.charCodeAt(i + 1), n = 2 + w(i + 2); if (!(m > 0xe0 && m <= 0xef && m !== 0xee) && m !== 0xfe) out += b.slice(i, i + n); i += n; }
+      return 'data:image/jpeg;base64,' + btoa(out + b.slice(i));
+    } catch (e) { return d; }
+  }
   async function use() {
     const c = make(W, H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; put(g, still, W, H);
-    let d = ''; for (let q = .86; q > .3; q -= .08) { d = c.toDataURL('image/jpeg', q); if (d.length < 18500) break; }
+    let d = ''; for (let q = .86; q > .18; q -= .08) { d = lean(c.toDataURL('image/jpeg', q)); if (d.length < 21000) break; }
     close(); await keep(d);
   }
   async function open() {

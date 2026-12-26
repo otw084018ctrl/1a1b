@@ -103,24 +103,28 @@ function botStab(g) {
   return x.indexOf(Math.max(...x));
 }
 
-// 只收自己網頁做出來的小張 JPEG：240×276、15 KB 以內、不帶拍攝資訊（EXIF 可能有位置）
-const FACE = { w: 240, h: 276, max: 15e3 };
-function goodFace(b) {
-  if (b.length < 200 || b.length > FACE.max || b[0] !== 0xff || b[1] !== 0xd8 || b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9) return false;
-  for (let i = 2; i + 9 < b.length;) {
-    if (b[i] !== 0xff) return false; const m = b[i + 1], n = b.readUInt16BE(i + 2);
-    if (m === 0xe1 || m === 0xda || n < 2) return false;
-    if (m >= 0xc0 && m <= 0xc2) return b.readUInt16BE(i + 5) === FACE.h && b.readUInt16BE(i + 7) === FACE.w;
+// 只收自己網頁做出來的小張 JPEG（240×276）。iPhone 存照片時會附上拍攝資訊（EXIF、Photoshop），
+// 那些可能有時間或位置，一律拿掉再存；其他部分照原樣留著。不能用就回傳 null
+const FACE = { w: 240, h: 276, max: 30e3 };
+function cleanFace(b) {
+  if (b.length < 200 || b.length > FACE.max || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  const end = b.lastIndexOf(Buffer.from([0xff, 0xd9])), keep = [b.subarray(0, 2)]; let size = false;
+  for (let i = 2; i + 9 < end;) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1], n = b.readUInt16BE(i + 2); if (n < 2 || i + 2 + n > end) return null;
+    if (m === 0xda) return size ? Buffer.concat([...keep, b.subarray(i, end + 2)]) : null;
+    if (m >= 0xc0 && m <= 0xc2) { if (b.readUInt16BE(i + 5) !== FACE.h || b.readUInt16BE(i + 7) !== FACE.w) return null; size = true; }
+    if (!(m > 0xe0 && m <= 0xef && m !== 0xee) && m !== 0xfe) keep.push(b.subarray(i, i + 2 + n)); // APP1–APP15 和註解不留；APP14 是顏色格式，要留
     i += 2 + n;
   }
-  return false;
+  return null;
 }
 
 function create(opt = {}) {
   const env = process.env;
   const BLIP_MS = opt.blipMs || Number(env.AVALON_BLIP_MS) || 8000;        // 短暫斷線不算離線
   const STALE_MS = opt.staleMs || Number(env.AVALON_STALE_MS) || 75000;    // 多久沒回應就當作離線
-  const DROP_MS = opt.dropMs || 3 * 60e3;       // 等待開始時，離線多久就讓出位子
+  const DROP_MS = opt.dropMs || Number(env.AVALON_DROP_MS) || 10 * 60e3; // 等待開始時，離線多久就讓出位子（等人的時候大家會把手機收起來）
   const HOST_MS = opt.hostMs || Number(env.AVALON_HOST_MS) || 30e3;        // 房主離線多久就換人當
   const IDLE_MS = opt.idleMs || 60 * 60e3;      // 房間全部人都離線多久就關掉
   const SNAP_MS = 6 * 3600e3;                   // 進度備份的有效時間
@@ -148,6 +152,8 @@ function create(opt = {}) {
   }
   const offFor = (room, cid) => { const c = conn(room, cid); return isBot(cid) ? 0 : !c ? Infinity : c.res.size && Date.now() - c.seen < STALE_MS ? 0 : Date.now() - (c.res.size ? c.seen : c.offAt); };
   const fail = t => { throw new Error(t); };
+  // 名字和離線的玩家一樣：可能是同一個人換了手機或瀏覽器，請房主確認。每次現查，因為原本那頁剛關掉的幾秒內還算在線上
+  const wants = (room, s) => { const i = s.no || !inGame(room) ? -1 : room.ps.findIndex(p => p.name === s.name && !isBot(p.cid)); return i >= 0 && !online(room, room.ps[i].cid) ? i : -1; };
 
   // ---------- 進度備份 ----------
   // 免費主機重開會清空記憶體，所以把整局加密後放在每支手機裡，重開後由手機帶回來。手機本身解不開，看不到別人的身分。
@@ -252,8 +258,8 @@ function create(opt = {}) {
       ps: room.ps.map(p => ({ n: p.name, sh: p.sh, on: online(room, p.cid), bot: isBot(p.cid) || undefined, f: me >= 0 && room.faces && room.faces.has(p.cid) ? room.faces.get(p.cid).id : undefined })), // 照片只給同桌的人，旁觀的人看到的是盾牌
       specs: [...room.sp].filter(([c]) => online(room, c)).map(([, s]) => s.name),
     };
-    if (cid === room.host) v.claims = [...room.sp].filter(([c, s]) => s.want >= 0 && online(room, c)).map(([, s]) => ({ id: s.id, i: s.want, n: s.name }));
-    if (me < 0) { const s = room.sp.get(cid); v.want = s ? s.want : -1; } else v.snap = seal(room);
+    if (cid === room.host) v.claims = [...room.sp].filter(([c, s]) => wants(room, s) >= 0 && online(room, c)).map(([, s]) => ({ id: s.id, i: wants(room, s), n: s.name }));
+    if (me < 0) { const s = room.sp.get(cid); v.want = s ? wants(room, s) : -1; } else v.snap = seal(room);
     if (!g) return v;
     const wait = waiting(room), full = room.set.log || ph === 'over'; // 出任務的名單一定給；結束後全部公開
     // 誰投什麼：房主沒打開的話，結束前都不送出去，只給票數。沒通過的只留最近一次
@@ -372,14 +378,15 @@ function create(opt = {}) {
   const getRoom = b => rooms.get(String(b.room || '').toUpperCase());
 
   const open = {
-    list() {
+    list(b) {
       const out = [];
       for (const r of rooms.values()) {
-        if (!r.ps.some(p => !isBot(p.cid) && online(r, p.cid))) continue;
+        const mine = seatOf(r, b.cid) >= 0; // 按錯離開的人，回首頁還找得到自己的位子
+        if (!mine && !r.ps.some(p => !isBot(p.cid) && online(r, p.cid))) continue;
         const h = r.ps.find(p => p.cid === r.host);
-        out.push({ code: r.code, host: h ? h.name : '', n: r.ps.length, size: r.size, wait: r.phase === 'lobby' });
+        out.push({ code: r.code, host: h ? h.name : '', n: r.ps.length, size: r.size, wait: r.phase === 'lobby', mine: mine || undefined });
       }
-      return { rooms: out.sort((a, b) => b.wait - a.wait).slice(0, 12) };
+      return { rooms: out.sort((x, y) => !!y.mine - !!x.mine || y.wait - x.wait).slice(0, 12) };
     },
     look(b) {
       const r = getRoom(b);
@@ -406,14 +413,15 @@ function create(opt = {}) {
       if (!room) fail('找不到這個房間，確認一下房號');
       if (seatOf(room, b.cid) >= 0) return { code: room.code };
       const name = cleanName(b.name), same = room.ps.findIndex(p => p.name === name);
-      if (room.phase === 'lobby' && room.ps.length < room.size) {
-        if (same >= 0) fail('已經有人叫「' + name + '」，換一個名字');
+      const ghost = same >= 0 && !isBot(room.ps[same].cid) && !online(room, room.ps[same].cid); // 同名的人不在線上：多半是同一個人換了瀏覽器（從 LINE 換到 Safari）
+      if (room.phase === 'lobby' && ghost) {
+        const old = room.ps[same].cid, oc = conn(room, old); dropVoice(room, old); room.conns.delete(old); if (oc) for (const r of oc.res) r.end(); arrive(room, b.cid); room.sp.delete(b.cid); room.ps[same].cid = b.cid; if (room.host === old) room.host = b.cid;
+      } else if (room.phase === 'lobby' && room.ps.length < room.size) {
+        if (same >= 0) fail('已經有人叫「' + name + '」，換一個名字。如果是你自己換了瀏覽器，先把原本那頁關掉');
         seat(room, b.cid, name);
       } else {
         if (room.sp.size >= MAX_SPEC && !room.sp.has(b.cid)) fail('房間滿了');
-        // 名字和離線的玩家一樣：可能是同一個人換了手機或瀏覽器，請房主確認
-        const want = inGame(room) && same >= 0 && !online(room, room.ps[same].cid) ? same : -1;
-        arrive(room, b.cid); room.sp.set(b.cid, { id: crypto.randomBytes(4).toString('hex'), name, want });
+        arrive(room, b.cid); room.sp.set(b.cid, { id: crypto.randomBytes(4).toString('hex'), name, no: false });
       }
       changed(room);
       return { code: room.code };
@@ -523,14 +531,15 @@ function create(opt = {}) {
       goOn(room);
     },
     grant(b, room) {
-      for (const [cid, s] of room.sp) if (s.id === b.id && s.want >= 0) {
-        if (online(room, room.ps[s.want].cid)) fail('原本的手機又上線了');
-        dropVoice(room, room.ps[s.want].cid); room.ps[s.want].cid = cid; room.sp.delete(cid);
+      for (const [cid, s] of room.sp) if (s.id === b.id) {
+        const i = wants(room, s); if (i < 0) fail('原本的手機又上線了');
+        const old = room.ps[i].cid; dropVoice(room, old); room.conns.delete(old); room.ps[i].cid = cid; delete room.ps[i].left; room.sp.delete(cid);
+        if (room.host === old) room.host = cid;
         return;
       }
       fail('他已經離開了');
     },
-    deny(b, room) { for (const s of room.sp.values()) if (s.id === b.id) s.want = -1; },
+    deny(b, room) { for (const s of room.sp.values()) if (s.id === b.id) s.no = true; },
     again(b, room) {
       if (room.phase === 'lobby') return;
       room.phase = 'lobby'; room.g = null;
@@ -545,10 +554,11 @@ function create(opt = {}) {
       const all = room.faces || (room.faces = new Map()), c = conn(room, b.cid), now = Date.now();
       if (!b.b) { if (all.delete(b.cid)) { bump(room); broadcast(room); } return { ok: true }; }
       if (c) { if (now - (c.faceAt || 0) < 1200) fail('等一下再換'); c.faceAt = now; }
-      const buf = Buffer.from(String(b.b), 'base64'); if (!goodFace(buf)) fail('這張照片不能用，重拍一張');
-      all.set(b.cid, { id: crypto.randomBytes(12).toString('hex'), buf });
+      const raw = Buffer.from(String(b.b), 'base64'), buf = cleanFace(raw), id = crypto.randomBytes(12).toString('hex');
+      if (!buf) { console.error('avalon face', raw.length, raw.subarray(0, 24).toString('hex')); fail('這張照片不能用，重拍一張'); }
+      all.set(b.cid, { id, buf });
       bump(room); broadcast(room);
-      return { ok: true };
+      return { ok: true, id };
     },
     ping(b, room) { const c = conn(room, b.cid); if (c) c.seen = Date.now(); return { live: !!c && c.res.size > 0, rev: room.rev, boot }; },
     chat(b, room, me) {
@@ -580,6 +590,7 @@ function create(opt = {}) {
       dropVoice(room, b.cid);
       const c = conn(room, b.cid);
       if (c) { for (const r of c.res) r.end(); c.res.clear(); c.offAt = 0; if (me < 0 || room.phase === 'lobby') room.conns.delete(b.cid); }
+      if (![...room.conns.values()].some(x => x.res.size)) room.idleAt = Date.now();
       if (rooms.has(room.code)) changed(room);
       return { ok: true };
     },

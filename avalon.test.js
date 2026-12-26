@@ -270,9 +270,29 @@ ok('自拍：只有同桌的人拿得到，離開就刪，不進備份', () => {
 });
 ok('自拍：被請出去、關房都會刪；格式不對、太大、太快都不收', () => {
   const { ph, game } = table(3), b = jpg().toString('base64');
-  for (const x of [jpg(4000, 4000), jpg(240, 276, 16000), jpg(240, 276, 9000, 0xe1), Buffer.from('<svg onload=alert(1)>'.repeat(20)), jpg().subarray(0, 5000)]) { assert.throws(() => ph[2].do('face', { b: x.toString('base64') }), /重拍/); game.rooms.values().next().value.conns.get(cidOf(2)).faceAt = 0; }
+  for (const x of [jpg(4000, 4000), jpg(240, 276, 31000), Buffer.from('<svg onload=alert(1)>'.repeat(20)), jpg().subarray(0, 5000)]) { assert.throws(() => ph[2].do('face', { b: x.toString('base64') }), /重拍/); game.rooms.values().next().value.conns.get(cidOf(2)).faceAt = 0; }
   ph[2].do('face', { b }); const id = ph[0].S.ps[2].f; assert.throws(() => ph[2].do('face', { b }), /等一下/); ph[0].do('kick', { i: 2 }); assert.equal(getFace(game, id).s, 404);
   ph[1].do('face', { b }); const id1 = ph[0].S.ps[1].f; ph[0].do('leave'); ph[1].do('leave'); assert.equal(game.rooms.size, 0); assert.equal(getFace(game, id1).s, 404);
+});
+ok('自拍：iPhone 的照片（帶 EXIF、Photoshop 資訊、表格順序不同）收得下，而且那些資訊會拿掉', () => {
+  const { ph, game } = table(3), a = jpg(), seg = (m, s) => Buffer.concat([Buffer.from([0xff, m, (s.length + 2) >> 8, (s.length + 2) & 255]), Buffer.from(s, 'latin1')]);
+  const x = Buffer.concat([a.subarray(0, 20), seg(0xe1, 'Exif\0\0GPS-secret'), seg(0xed, 'Photoshop 3.0'), seg(0xe2, 'ICC_PROFILE'), a.subarray(20)]);
+  const id = ph[1].do('face', { b: x.toString('base64') }).id; assert.equal(ph[0].S.ps[1].f, id); assert.deepEqual(getFace(game, id).b, a);
+});
+ok('等待室：同名的人離線時可以直接接回位子和房主，在線上時不行', () => {
+  const { ph, room, game, code } = table(3), c0 = room.conns.get(cidOf(0)); ph[0].do('set', { k: 'size', v: 4 }); assert.throws(() => game.handle({ a: 'join', cid: cidOf(60), room: code, name: room.ps[0].name }), /換了瀏覽器/);
+  const sh = room.ps[0].sh; c0.res.clear(); c0.offAt = 0; game.handle({ a: 'join', cid: cidOf(60), room: code, name: room.ps[0].name });
+  assert.equal(room.ps.length, 3); assert.equal(room.ps[0].cid, cidOf(60)); assert.equal(room.ps[0].sh, sh); assert.equal(room.host, cidOf(60)); assert.ok(!room.conns.has(cidOf(0)));
+});
+ok('遊戲中按了離開：首頁列表看得到自己的位子，別人看不到沒人在的房間', () => {
+  const { ph, game, code } = table(3); ph[0].do('start'); for (const p of ph) p.do('leave');
+  const l = game.handle({ a: 'list', cid: cidOf(1) }).rooms; assert.equal(l[0].code, code); assert.ok(l[0].mine); assert.equal(game.handle({ a: 'list', cid: cidOf(70) }).rooms.length, 0);
+  assert.equal(game.handle({ a: 'join', cid: cidOf(1), room: code }).code, code); const p = phone(game, cidOf(1), code); assert.equal(p.S.me, 1); assert.ok(p.S.my.role);
+});
+ok('遊戲中換瀏覽器：原本那頁剛關掉就進來，幾秒後房主一樣會收到詢問，接回後身分不變', () => {
+  const { ph, room, game, code } = table(5); ph[0].do('start'); const role = room.g.roles[2], c = room.conns.get(cidOf(2)); c.res.clear(); c.offAt = Date.now();
+  game.handle({ a: 'join', cid: cidOf(61), room: code, name: room.ps[2].name }); const q = phone(game, cidOf(61), code); assert.equal(q.S.me, -1); assert.equal(ph[0].S.claims.length, 0);
+  c.offAt = Date.now() - 9000; ph[0].do('ready'); assert.equal(ph[0].S.claims.length, 1); ph[0].do('grant', { id: ph[0].S.claims[0].id }); assert.equal(q.S.me, 2); assert.equal(q.S.my.role, role); assert.equal(ph[0].S.ps.length, 5);
 });
 // 投票限時、有人離線
 const flow = (o, f) => { const t = table(10, {}, Object.assign({ nightMs: 1e6, blipMs: 1 }, o)); t.ph[0].do('start'); t.ph.forEach(p => p.do('ready')); t.room.g.leader = 0; return f(t); };

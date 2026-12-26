@@ -61,7 +61,7 @@ class Table {
     return `M${p(a1, f1)}L${p(a1, f2)}${arc(f2, 1)}${p(a2, f2)}L${p(a2, f1)}${arc(f1, 0)}${p(a1, f1)}Z`;
   }
   build(W, H, m) {
-    this.n = m.seats.length; this.rot = m.rot; this.sm = H < 320 && !!m.ring; this.el.classList.toggle('sm', this.sm); // 矮的手機：盾牌、籌碼、字都縮一號
+    this.n = m.seats.length; this.rot = m.rot; this.sm = H < 320 && !m.big; this.el.classList.toggle('sm', this.sm); // 矮的手機：盾牌、籌碼、字都縮一號
     this.R = Math.max(100, Math.min(W / 2 - 36, H / 2 - (this.sm ? 44 : 55), 176) / SEAT); this.cx = W / 2; this.cy = H / 2 - 2;
     const { cx, cy, R, n } = this, half = Math.PI / n, leaf = 'leaf-' + this.el.id; // 每個半徑都對著桌子圖上的銅圈
     let s = `<defs><radialGradient id="${leaf}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R * .9}"><stop offset=".62" stop-color="#ffe39c" stop-opacity=".95"/><stop offset="1" stop-color="#d9922c" stop-opacity=".78"/></radialGradient></defs>`;
@@ -105,7 +105,7 @@ class Table {
       w.setAttribute('class', 'wg ' + (x.empty ? 'e' : x.w && x.w !== 'on' ? x.w : '')); this.wl[i].setAttribute('class', 'wl' + (x.w === 'on' ? ' v' : '')); this.wc[i].setAttribute('class', 'wc' + (x.cap ? ' v' : ''));
       const was = b.dataset.sh, id = x.empty ? '' : String(x.sh);
       setHTML(b, x.empty ? '<div class="s"><svg viewBox="0 0 40 46"><use href="#sx"/></svg>' + (x.tap ? '<span class="plus">＋</span>' : '') + '</div>'
-        : `<div class="s${x.src || Face.of(x.sh) ? ' ph' : ''}">${x.src ? shot(x.src) : shield(x.sh)}${x.lady ? pic('n-lady', 'lk') : ''}${x.go ? pic('b-sword', 'go') : x.cam ? pic('cam', 'go') : ''}</div>` + (x.n ? `<span class="n">${esc(x.n)}</span>` : '') + (x.cap ? '<span class="r cap">隊長</span>' : '') + (x.role ? `<span class="r ${R[x.role].s}" style="animation-delay:${((i - this.rot + n) % n) * 90 + 200}ms">${tag(x.role)}</span>` : ''));
+        : `<div class="s${x.src || Face.of(x.sh) ? ' face1' : ''}">${x.src ? shot(x.src) : shield(x.sh)}${x.lady ? pic('n-lady', 'lk') : ''}${x.go ? pic('b-sword', 'go') : x.cam ? pic('cam', 'go') : ''}</div>` + (x.n ? `<span class="n">${esc(x.n)}</span>` : '') + (x.cap ? '<span class="r cap">隊長</span>' : '') + (x.role ? `<span class="r ${R[x.role].s}" style="animation-delay:${((i - this.rot + n) % n) * 90 + 200}ms">${tag(x.role)}</span>` : ''));
       b.className = 'seat' + (x.bot ? ' bot' : '') + (x.me ? ' me' : '') + (x.off ? ' off' : '') + (x.on ? ' on' : '') + (x.aim ? ' aim' : '') + (x.dim ? ' dim' : '') + (x.back ? ' back' : '') + (Math.cos(this.ang(i)) > .1 ? ' rt' : '') + (x.cap ? ' lead' : '') + (x.tap ? ' tap' : '');
       if (id && was !== id && (!this.fresh || m.intro)) { b.classList.add('new'); if (m.intro) b.firstChild.style.animation = `sit .6s ${i * 55}ms var(--out) both`; }
       b.dataset.sh = id; b.tabIndex = x.tap ? 0 : -1;
@@ -172,7 +172,8 @@ async function recover() {
     const r = await api('look'), s = snapGet(); let back = r.exists && r.me;
     if (!r.exists && s && s.room === room) back = (await api('restore', { b: s.b })).ok;
     if (back) return connect();
-    if (r.exists) return goHome('你已經不在這個房間裡');
+    if (r.exists && S && S.me < 0) { await api('join', { name: myName() }); return connect(); } // 旁觀、等房主同意換手機的人：主機重開後自動再進來
+    if (r.exists) return goHome(r.wait ? '你離線太久，位子讓出來了。按入座就能回來' : '你已經不在這個房間裡', r);
     if (++misses > 6) return goHome('這個房間已經關閉');
   } catch (e) { misses = 1; }
   retry = setTimeout(recover, 2500);
@@ -186,11 +187,11 @@ let wake = null;
 async function stayAwake() { try { if (navigator.wakeLock && !document.hidden && room && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('click', stayAwake);
 
-function goHome(msg) {
+function goHome(msg, back) { // back：房間還在，直接給他回去的按鈕
   Voice.leave(); Face.close(); Face.clear(); for (const k in talk) delete talk[k];
-  if (es) es.close(); es = null; clearTimeout(retry); room = ''; LS.del('av-room'); closeSheet(); show('rev', false); queue.length = 0; reving = stabbing = false; show('lost', false);
+  if (es) es.close(); es = null; clearTimeout(retry); room = ''; LS.del('av-room'); closeSheet(); show('rev', false); queue.length = line.length = 0; reving = stabbing = false; show('lost', false);
   try { history.replaceState(null, '', '/avalon'); } catch (e) {}
-  homeMsg = msg || ''; invite = null; chat.length = 0;
+  homeMsg = msg || ''; invite = back || null; chat.length = 0; show('err', false); // 房間裡的提示不要帶回首頁
   morph(() => { S = null; render(); }); loadHome();
 }
 // 支援的瀏覽器會讓圓桌從一個畫面移動到下一個，不支援就直接切換
@@ -629,28 +630,38 @@ setMute(LS.get('av-mute') === '1');
 let introDone = false;
 const myName = () => LS.get('av-name') || LS.get('1a1b-name') || '';
 function renderHome() {
-  hero.update({ seats: [...Array(10)].map((_, i) => ({ sh: i, src: i ? '' : Face.home() })), rot: 0, hub: '<span class="ti foil">阿瓦隆</span>', leader: 5, intro: !introDone }); introDone = true;
+  hero.update({ seats: [...Array(10)].map((_, i) => ({ sh: i, src: i ? '' : Face.home() })), rot: 0, hub: '<span class="ti foil">阿瓦隆</span>', leader: 5, intro: !introDone, big: true }); introDone = true;
   const err = homeMsg ? `<p class="err" role="alert">${esc(homeMsg)}</p>` : '', nm = `<div class="who1"><button type="button" class="fc" data-h="face" aria-label="${Face.home() ? '換頭像' : '自拍當頭像'}">${Face.home() ? shot(Face.home()) : pic('frame') + pic('cam', 'cm')}</button><div><input type="text" id="nm" maxlength="10" placeholder="你的名字" aria-label="你的名字" autocomplete="nickname"><p>${Face.home() ? '點照片可以重拍或拿掉' : '點相機自拍當頭像，不拍也可以'}</p></div></div>`, typed = { nm: ($('nm') && $('nm').value) || myName(), cd: $('cd') ? $('cd').value : '' };
   const h = invite
     ? `<p class="inv ti"><span class="nm">${esc(invite.host)}</span> 邀你坐上圓桌</p>` + err + nm + `<button type="button" class="btn pri" data-h="join" data-v="${invite.code}">${invite.wait && invite.n < invite.size ? '入座' : '進去旁觀'}</button><p class="sub" style="margin:0;text-align:center;font-size:13px;color:var(--mute)">房號 ${invite.code}，${invite.n} / ${invite.size} 人${invite.wait ? '' : '，已經開始了'}</p><button type="button" class="link" data-h="home">我要自己開房間</button>`
     : err + nm + '<button type="button" class="btn pri" data-h="create">開房間</button>'
       + `<div class="row code"><input type="text" id="cd" maxlength="4" placeholder="輸入房號" aria-label="房號" autocomplete="off" autocapitalize="characters"><button type="button" class="btn" data-h="code">加入</button></div>`
-      + (roomList.length ? `<p class="lb">正在開的房間</p><div class="rooms">${roomList.map(r => `<button type="button" data-h="join" data-v="${r.code}"><b>${esc(r.host)} 的房間</b><span>${r.wait ? `${r.n} / ${r.size} 人` : '進行中，可旁觀'}</span></button>`).join('')}</div>` : '')
+      + (roomList.length ? `<p class="lb">正在開的房間</p><div class="rooms">${roomList.map(r => `<button type="button" data-h="join" data-v="${r.code}"><b>${esc(r.host)} 的房間</b><span${r.mine ? ' class="on"' : ''}>${r.mine ? '回到你的位子' : r.wait ? `${r.n} / ${r.size} 人` : '進行中，可旁觀'}</span></button>`).join('')}</div>` : '')
       + '<button type="button" class="link" data-h="rules">第一次玩，先看規則</button>';
   const f = document.activeElement && ['nm', 'cd'].includes(document.activeElement.id) ? document.activeElement.id : ''; // 正在打字就先不要重畫
   if (f && !homeMsg) return; if (setHTML($('homeIn'), h)) for (const k in typed) if ($(k)) $(k).value = typed[k];
 }
 async function loadHome() { if (room) return; try { roomList = (await api('list')).rooms; if (!S && !room && !invite) renderHome(); } catch (e) {} }
 setInterval(() => { if (!room && !document.hidden) loadHome(); }, 6000);
+// 主機剛重開的那幾秒會找不到房間：玩過這局的手機先把進度帶回去再進，拿著連結的人等一下再試
+async function joinRoom(code, nm) {
+  for (let n = 0; ; n++) {
+    try { return await api('join', { room: code, name: nm }); } catch (e) {
+      const s = snapGet(), mine = s && s.room === code; if (n > 2 || !/找不到這個房間/.test(e.message) || !(mine || invite)) throw e;
+      if (mine) await api('restore', { room: code, b: s.b }).catch(() => {}); if (n) await new Promise(k => setTimeout(k, 1500));
+    }
+  }
+}
 $('homeIn').addEventListener('click', async e => {
   const b = e.target.closest('[data-h]'); if (!b || b.disabled) return; const h = b.dataset.h;
   if (h === 'face') return Face.open(); if (h === 'rules') return openSheet('rules'); if (h === 'home') { invite = null; homeMsg = ''; try { history.replaceState(null, '', '/avalon'); } catch (x) {} return renderHome(); }
   const nm = $('nm').value.trim(), code = h === 'code' ? $('cd').value.trim().toUpperCase() : b.dataset.v; homeMsg = '';
   if (!nm) { homeMsg = '先輸入你的名字'; renderHome(); $('nm').focus(); return; }
   if (h === 'code' && code.length !== 4) { homeMsg = '房號是 4 個字'; return renderHome(); }
-  b.disabled = true; LS.set('av-name', nm);
-  try { const j = h === 'create' ? await api('create', { name: nm }) : await api('join', { room: code, name: nm }); if (document.activeElement) document.activeElement.blur(); enter(j.code); }
-  catch (x) { b.disabled = false; homeMsg = x.message; renderHome(); }
+  if (room) return; b.disabled = true; LS.set('av-name', nm); // 已經在進房間了，連點不會開出兩間
+  try { const j = h === 'create' ? await api('create', { name: nm }) : await joinRoom(code, nm); if (document.activeElement) document.activeElement.blur(); enter(j.code); }
+  catch (x) { homeMsg = x.message; }
+  b.disabled = false; if (!room) renderHome(); // 一定要還原：離開後回到首頁，畫面沒變就不會重畫，按鈕會一直按不動
 });
 $('homeIn').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing) return; const q = e.target.id === 'cd' ? '[data-h=code]' : invite ? '[data-h=join]' : ''; if (q) $('homeIn').querySelector(q).click(); });
 
@@ -658,13 +669,17 @@ Face.dress();
 (async function boot() {
   const r = (new URLSearchParams(location.search).get('r') || LS.get('av-room') || '').toUpperCase();
   if (/^[A-Z0-9]{4}$/.test(r)) {
-    room = r;
-    try {
-      const j = await api('look'), s = snapGet();
-      if (j.exists && j.me) return enter(r);
-      if (!j.exists && s && s.room === r && (await api('restore', { b: s.b })).ok) return enter(r);
-      room = ''; if (j.exists) invite = j; else { LS.del('av-room'); if (location.search) homeMsg = '這個房間已經關閉，可以自己開一間'; }
-    } catch (e) { room = ''; homeMsg = '連不上，請重新整理'; }
+    // 網路不穩、主機剛重開、別人正在把進度帶回來：多試幾次，不要一次不行就說房間關了
+    for (let n = 0, shut = 0; ; n++) {
+      room = r; let j = null;
+      try { j = await api('look'); const s = snapGet(); if (!j.exists && s && s.room === r && (await api('restore', { b: s.b })).ok) return enter(r); } catch (e) { j = null; }
+      if (j && j.exists && j.me) return enter(r);
+      room = ''; if (j && j.exists) { invite = j; break; }
+      if (j && ++shut > 1) { LS.del('av-room'); if (location.search) homeMsg = '這個房間已經關閉，可以自己開一間'; break; }
+      if (!j && n > 5) { homeMsg = '連不上，請重新整理'; break; }
+      if (n === 1) $('homeIn').innerHTML = '<p class="sub" style="text-align:center">正在連回房間</p>';
+      await new Promise(k => setTimeout(k, j ? 1200 : 1500));
+    }
   }
   renderHome(); loadHome();
 })();

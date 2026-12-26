@@ -108,7 +108,7 @@ input::placeholder{color:var(--mute)}
 .seat.tap{cursor:pointer}
 .seat .s{position:relative;width:43px;height:49.500px;transition:transform .35s var(--out),opacity .3s,filter .3s;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6))}
 .seat .s>img{width:43px;height:49.500px}
-.seat .s.ph{width:50px;height:57.500px;margin:-5px 0 -3px}.seat .s.ph>img:first-child{width:50px;height:57.500px}
+.seat .s.face1{width:50px;height:57.500px;margin:-5px 0 -3px}.seat .s.face1>img:first-child{width:50px;height:57.500px}
 .seat .s>svg{width:43px;height:49.500px;color:#d7b670;opacity:.75}
 .seat.on .s{transform:translate(var(--dx),var(--dy)) scale(1.09)}
 .seat.tap:active .s{transform:scale(.94)}
@@ -151,11 +151,11 @@ input::placeholder{color:var(--mute)}
 .fly.tk{width:27px!important;height:27px!important;margin:-13.5px 0 0 -13.5px!important}
 .fly{position:absolute;width:26px;height:39px;margin:-20px 0 0 -13px;z-index:3;pointer-events:none;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
 /* 矮的手機（iPhone SE 用 Safari 開） */
-.sm .seat{margin-top:-27px}.sm .seat .s,.sm .seat .s>img:first-child{width:34px;height:39px}.sm .seat .s.ph{width:40px;height:46px;margin:-4px 0 -3px}.sm .seat .s.ph>img:first-child{width:40px;height:46px}
+.sm .seat{margin-top:-27px}.sm .seat .s,.sm .seat .s>img:first-child{width:34px;height:39px}.sm .seat .s.face1{width:40px;height:46px;margin:-4px 0 -3px}.sm .seat .s.face1>img:first-child{width:40px;height:46px}
 .sm .seat .n{font-size:11px;line-height:14px;padding:0 5px;margin-top:-10px}.sm .seat .r{font-size:10px;line-height:14px}.sm .seat .s>.go{width:21px;height:21px}
 .sm .crownx{width:38px;height:23.600px;margin:-12px 0 0 -19px}
 .sm .chip,.sm .chip img{width:19px;height:19px}.sm .chip{margin:-9.500px 0 0 -9.500px}
-.sm .hub{gap:0}.sm .hub .ti{font-size:19px;line-height:1.2}.sm .hub small{font-size:11px;line-height:1.25}.sm .hub>.nu{font-size:24px}.sm .hub>.cd{font-size:36px}.sm .pips{display:none}.sm .ty b,.sm .ty.q b{font-size:19px}.sm .ty img,.sm .ty.q img{width:20px;height:20px}.sm .hub small.nu{font-size:17px}.sm .hub .tl{font-size:12px}
+.sm .hub{gap:0}.sm .hub .ti{font-size:19px;line-height:1.2}.sm .hub small{font-size:11px;line-height:1.25}.hub>.nu{white-space:nowrap}.sm .hub>.nu{font-size:24px}.sm .hub>.cd{font-size:36px}.sm .pips{display:none}.sm .ty b,.sm .ty.q b{font-size:19px}.sm .ty img,.sm .ty.q img{width:20px;height:20px}.sm .hub small.nu{font-size:17px}.sm .hub .tl{font-size:12px}
 .sm .arcn{font-size:15px}.sm .arcn.now{font-size:18px}
 .bub{position:absolute;z-index:6;max-width:180px;padding:7px 12px;border-radius:12px;background:linear-gradient(180deg,#f8f1de,#e5d8b8);color:#2a1f10;font-size:13px;font-weight:500;line-height:1.4;border:0;text-align:left;overflow-wrap:anywhere;box-shadow:0 5px 14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(150,108,40,.35)}
 .bub.bad{background:var(--evil);color:#fff}
@@ -219,7 +219,7 @@ input::placeholder{color:var(--mute)}
 .code input{text-transform:uppercase;letter-spacing:.25em}.code input::placeholder{letter-spacing:0}.code .btn{flex:none;min-width:88px;min-height:50px}
 .rooms{border-top:1px solid var(--hair)}
 .rooms button{width:100%;display:flex;align-items:baseline;gap:10px;padding:13px 2px;border:0;border-bottom:1px solid var(--hair);background:none;text-align:left}
-.rooms b{flex:1;font-weight:600}.rooms span{font-size:13px;color:var(--mute)}
+.rooms b{flex:1;font-weight:600}.rooms span{font-size:13px;color:var(--mute)}.rooms span.on{color:var(--gold,#f0cf86);font-weight:600}
 .inv{font-size:21px;line-height:1.4;margin:0;text-align:center}
 
 /* 名字和頭像：點銅框自拍 */

@@ -683,7 +683,7 @@ http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
     const key = url.pathname.slice(5);
     try {
-      const body = await readJSON(req, key === 'avalon' ? 3e4 : 1e4); // 阿瓦隆會送自拍頭像
+      const body = await readJSON(req, key === 'avalon' ? 5e4 : 1e4); // 阿瓦隆會送自拍頭像
       if (key === 'avalon') return send(res, 200, avalon.handle(body));
       if (Object.hasOwn(api, key)) return send(res, 200, api[key](body));
       if (!Object.hasOwn(memberApi, key)) return send(res, 404, { error: 'not found' });
